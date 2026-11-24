@@ -1,0 +1,516 @@
+using System;
+using System.Linq;
+using System.Reflection;
+using UnityEditor;
+using UnityEditor.Animations;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+// Unity'nin üst menüsüne "Zombi Odev" menüsü ekler.
+// Hafta 9 ve Hafta 10'da elle yapılan Inspector/Animator/Ragdoll Wizard
+// adımlarını bizim projedeki modellere (Swat ve ZombieMale) göre yapar.
+// Her adım Console'a ne yaptığını yazar.
+public static class ZombiOdevKurulum
+{
+    const string ModelsDir = "Assets/TheGame/Models/";
+    const string SwatModelPath = ModelsDir + "Swat@Standing W_Briefcase Idle.fbx";
+    const string SwatIdlePath = ModelsDir + "Swat@Idle.fbx";
+    const string SwatWalkPath = ModelsDir + "Swat@Pistol Walk.fbx";
+    const string XBotWalkPath = ModelsDir + "X Bot@Walking.fbx";
+    const string PlayerControllerPath = ModelsDir + "PlayerAnimatorController.controller";
+    const string ZombieControllerPath = ModelsDir + "ZombieAnimatorController.controller";
+    const string EnemyPrefabPath = "Assets/TheGame/Prefabs/Enemy.prefab";
+
+    const int RagdollLayer = 8;
+    const int CharacterLayer = 9;
+
+    // =====================================================================
+    // HAFTA 9: 3D Modeller ve Animasyonlar
+    // =====================================================================
+    [MenuItem("Zombi Odev/1 - Hafta 9 Animasyonlari Kur")]
+    public static void Hafta9()
+    {
+        try
+        {
+            // --- 1) Oyuncu animasyonlarının import ayarları ---
+            Avatar swatAvatar = AssetDatabase.LoadAllAssetsAtPath(SwatModelPath).OfType<Avatar>().FirstOrDefault();
+            if (swatAvatar == null)
+            {
+                Debug.LogError("[Hafta 9] Swat modelinin Avatar'ı bulunamadı: " + SwatModelPath);
+                return;
+            }
+
+            // Swat@Idle: Humanoid, avatar'ı Swat modelinden kopyala, döngüsel (Loop Time) "Idle" klibi
+            ModelImporter idleImp = (ModelImporter)AssetImporter.GetAtPath(SwatIdlePath);
+            idleImp.animationType = ModelImporterAnimationType.Human;
+            idleImp.sourceAvatar = swatAvatar; // avatarSetup = CopyFromOther olur
+            idleImp.SaveAndReimport();
+            SetSingleLoopingClip(idleImp, "Idle");
+
+            // Swat@Pistol Walk: döngüsel "Walk" klibi
+            ModelImporter walkImp = (ModelImporter)AssetImporter.GetAtPath(SwatWalkPath);
+            SetSingleLoopingClip(walkImp, "Walk");
+
+            AnimationClip idleClip = LoadClip(SwatIdlePath, "Idle");
+            AnimationClip walkClip = LoadClip(SwatWalkPath, "Walk");
+            if (idleClip == null || walkClip == null)
+            {
+                Debug.LogError("[Hafta 9] Idle veya Walk klibi oluşturulamadı.");
+                return;
+            }
+            Debug.Log("[Hafta 9] Oyuncu klipleri hazır: Idle, Walk (Loop Time açık).");
+
+            // --- 2) PlayerAnimatorController'ı PDF'teki gibi düzelt ---
+            FixPlayerController(idleClip, walkClip);
+
+            // --- 3) Zombi yürüme animasyonu ---
+            // X Bot@Walking'i Humanoid yapıyoruz ki zombi modeline uyabilsin (retarget)
+            ModelImporter xbotImp = (ModelImporter)AssetImporter.GetAtPath(XBotWalkPath);
+            AnimationClip zombieWalk = null;
+            if (xbotImp != null)
+            {
+                xbotImp.animationType = ModelImporterAnimationType.Human;
+                xbotImp.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+                xbotImp.SaveAndReimport();
+                SetSingleLoopingClip(xbotImp, "ZombieWalk");
+                zombieWalk = LoadClip(XBotWalkPath, "ZombieWalk");
+            }
+            if (zombieWalk == null || !zombieWalk.isHumanMotion)
+            {
+                Debug.LogWarning("[Hafta 9] X Bot yürümesi Humanoid olamadı, zombi için Swat'ın Walk klibi kullanılacak.");
+                zombieWalk = walkClip;
+            }
+
+            if (AssetDatabase.LoadAssetAtPath<AnimatorController>(ZombieControllerPath) != null)
+            {
+                AssetDatabase.DeleteAsset(ZombieControllerPath);
+            }
+            AnimatorController zombieCtrl = AnimatorController.CreateAnimatorControllerAtPathWithClip(ZombieControllerPath, zombieWalk);
+            AnimatorState walkState = zombieCtrl.layers[0].stateMachine.defaultState;
+            walkState.name = "Walk";
+            EditorUtility.SetDirty(zombieCtrl);
+            Debug.Log("[Hafta 9] ZombieAnimatorController oluşturuldu (tek state: Walk).");
+
+            // --- 4) Enemy prefab'ına EnemyAnimation ekle ---
+            GameObject root = PrefabUtility.LoadPrefabContents(EnemyPrefabPath);
+            try
+            {
+                // Eski küpten kalan, Mesh Filter'ı olmayan boş Mesh Renderer'ı sil
+                MeshRenderer leftover = root.GetComponent<MeshRenderer>();
+                if (leftover != null && root.GetComponent<MeshFilter>() == null)
+                {
+                    UnityEngine.Object.DestroyImmediate(leftover);
+                }
+
+                EnemyAnimation ea = root.GetComponent<EnemyAnimation>();
+                if (ea == null) ea = root.AddComponent<EnemyAnimation>();
+                SerializedObject so = new SerializedObject(ea);
+                so.FindProperty("_controller").objectReferenceValue = zombieCtrl;
+                so.FindProperty("_walkState").stringValue = "Walk";
+                so.ApplyModifiedPropertiesWithoutUndo();
+
+                Animator zAnim = root.GetComponentInChildren<Animator>();
+                if (zAnim != null)
+                {
+                    zAnim.runtimeAnimatorController = zombieCtrl;
+                    zAnim.applyRootMotion = false;
+                }
+
+                PrefabUtility.SaveAsPrefabAsset(root, EnemyPrefabPath);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+            Debug.Log("[Hafta 9] Enemy prefab'ına EnemyAnimation eklendi.");
+
+            // --- 5) Oyuncunun Animator'ü: root motion kapalı ---
+            GameObject player = GameObject.FindGameObjectWithTag("Player");
+            if (player != null)
+            {
+                Animator pAnim = player.GetComponentInChildren<Animator>();
+                if (pAnim != null)
+                {
+                    pAnim.applyRootMotion = false;
+                    EditorUtility.SetDirty(pAnim);
+                }
+
+                // Enemy (1) ve Enemy (2)'ye yanlışlıkla ikinci bir Health eklenmiş; fazlasını sil
+                foreach (EnemyMovement em in UnityEngine.Object.FindObjectsByType<EnemyMovement>(FindObjectsSortMode.None))
+                {
+                    Health[] hs = em.GetComponents<Health>();
+                    for (int i = 1; i < hs.Length; i++)
+                    {
+                        UnityEngine.Object.DestroyImmediate(hs[i]);
+                        Debug.Log("[Hafta 9] " + em.name + " üzerindeki fazladan Health silindi.");
+                    }
+                }
+
+                EditorSceneManager.MarkSceneDirty(player.scene);
+                EditorSceneManager.SaveScene(player.scene);
+            }
+
+            AssetDatabase.SaveAssets();
+            Debug.Log("<b>[Hafta 9] TAMAM.</b> Play'e basıp oyuncunun ve zombilerin animasyonlarını test et.");
+        }
+        catch (Exception e)
+        {
+            Debug.LogError("[Hafta 9] Hata: " + e);
+        }
+    }
+
+    static void FixPlayerController(AnimationClip idleClip, AnimationClip walkClip)
+    {
+        AnimatorController ctrl = AssetDatabase.LoadAssetAtPath<AnimatorController>(PlayerControllerPath);
+        if (ctrl == null)
+        {
+            Debug.LogError("[Hafta 9] PlayerAnimatorController bulunamadı: " + PlayerControllerPath);
+            return;
+        }
+
+        AnimatorStateMachine sm = ctrl.layers[0].stateMachine;
+        AnimatorState idle = FindState(sm, "Idle");
+        AnimatorState fwd = FindState(sm, "RunForward");
+        AnimatorState back = FindState(sm, "RunBackward");
+        if (idle == null || fwd == null || back == null)
+        {
+            Debug.LogError("[Hafta 9] Controller'da Idle / RunForward / RunBackward state'leri bulunamadı.");
+            return;
+        }
+
+        // Entry'deki kapalı (mute) geçişi temizle, varsayılan state Idle
+        foreach (AnimatorTransition t in sm.entryTransitions.ToArray())
+        {
+            sm.RemoveEntryTransition(t);
+        }
+        sm.defaultState = idle;
+
+        // Idle state'ine Idle animasyonu
+        idle.motion = idleClip;
+
+        // RunForward blend tree: RunLeft(-1,0) RunForward(0,1) RunRight(1,0)
+        // Elimizde sadece ileri yürüme animasyonu olduğu için üçüne de Walk koyuyoruz.
+        FillBlendTree(ctrl, fwd, new[]
+        {
+            Child(walkClip, -1, 0, 1f),
+            Child(walkClip, 0, 1, 1f),
+            Child(walkClip, 1, 0, 1f),
+        });
+
+        // RunBackward blend tree: (1,0) (0,-1) (-1,0)
+        // Geri yürüme yok; Walk'u ters oynatıyoruz (Time Scale = -1).
+        FillBlendTree(ctrl, back, new[]
+        {
+            Child(walkClip, 1, 0, -1f),
+            Child(walkClip, 0, -1, -1f),
+            Child(walkClip, -1, 0, -1f),
+        });
+
+        // Geçişleri PDF'teki gibi sıfırdan kur (Solo/Mute/Exit Time sorunları gitsin)
+        ClearTransitions(idle);
+        ClearTransitions(fwd);
+        ClearTransitions(back);
+
+        // Sıra önemli: önce RunBackward kontrol edilir
+        AddTransition(idle, back, AnimatorConditionMode.Less, -0.01f, "Vertical");
+        AddTransition(idle, fwd, AnimatorConditionMode.If, 0f, "Motion");
+        AddTransition(fwd, idle, AnimatorConditionMode.IfNot, 0f, "Motion");
+        AddTransition(back, idle, AnimatorConditionMode.IfNot, 0f, "Motion");
+        AddTransition(fwd, back, AnimatorConditionMode.Less, -0.01f, "Vertical");
+        AddTransition(back, fwd, AnimatorConditionMode.Greater, -0.01f, "Vertical");
+
+        EditorUtility.SetDirty(ctrl);
+        Debug.Log("[Hafta 9] PlayerAnimatorController düzeltildi (Idle, RunForward, RunBackward + 6 geçiş).");
+    }
+
+    static AnimatorState FindState(AnimatorStateMachine sm, string name)
+    {
+        foreach (ChildAnimatorState cs in sm.states)
+        {
+            if (cs.state.name == name) return cs.state;
+        }
+        return null;
+    }
+
+    static ChildMotion Child(Motion m, float x, float y, float timeScale)
+    {
+        ChildMotion c = new ChildMotion();
+        c.motion = m;
+        c.position = new Vector2(x, y);
+        c.timeScale = timeScale;
+        c.threshold = 0f;
+        c.directBlendParameter = "Horizontal";
+        return c;
+    }
+
+    static void FillBlendTree(AnimatorController ctrl, AnimatorState state, ChildMotion[] children)
+    {
+        BlendTree tree = state.motion as BlendTree;
+        if (tree == null)
+        {
+            tree = new BlendTree();
+            tree.name = "Blend Tree";
+            tree.hideFlags = HideFlags.HideInHierarchy;
+            AssetDatabase.AddObjectToAsset(tree, ctrl);
+            state.motion = tree;
+        }
+        tree.blendType = BlendTreeType.FreeformCartesian2D;
+        tree.blendParameter = "Horizontal";
+        tree.blendParameterY = "Vertical";
+        tree.children = children;
+        EditorUtility.SetDirty(tree);
+    }
+
+    static void ClearTransitions(AnimatorState s)
+    {
+        foreach (AnimatorStateTransition t in s.transitions.ToArray())
+        {
+            s.RemoveTransition(t);
+        }
+    }
+
+    static void AddTransition(AnimatorState from, AnimatorState to, AnimatorConditionMode mode, float threshold, string param)
+    {
+        AnimatorStateTransition t = from.AddTransition(to);
+        t.hasExitTime = false;
+        t.hasFixedDuration = true;
+        t.duration = 0.15f;
+        t.AddCondition(mode, threshold, param);
+    }
+
+    static void SetSingleLoopingClip(ModelImporter imp, string clipName)
+    {
+        ModelImporterClipAnimation[] defaults = imp.defaultClipAnimations;
+        if (defaults == null || defaults.Length == 0)
+        {
+            Debug.LogError("[Hafta 9] Animasyon bulunamadı: " + imp.assetPath);
+            return;
+        }
+
+        // Mixamo dosyalarında asıl animasyonun adı "mixamo.com"
+        ModelImporterClipAnimation c = defaults.FirstOrDefault(d => d.takeName == "mixamo.com") ?? defaults[0];
+        c.name = clipName;
+        c.loopTime = true;              // PDF: "Loop Time" işaretle
+        c.loopPose = true;
+        c.lockRootRotation = true;      // Bake Into Pose: karakter kendi kendine dönmesin
+        c.lockRootHeightY = true;       // yukarı/aşağı kaymasın
+        c.lockRootPositionXZ = true;    // ileri kaymasın (hareketi kod yapıyor)
+        c.keepOriginalOrientation = true;
+        c.keepOriginalPositionY = true;
+        imp.clipAnimations = new[] { c };
+        imp.SaveAndReimport();
+    }
+
+    static AnimationClip LoadClip(string path, string name)
+    {
+        return AssetDatabase.LoadAllAssetsAtPath(path)
+            .OfType<AnimationClip>()
+            .FirstOrDefault(c => c.name == name);
+    }
+
+    // =====================================================================
+    // HAFTA 10: Ragdoll Sistemi
+    // =====================================================================
+    [MenuItem("Zombi Odev/2 - Hafta 10 Ragdoll Kur")]
+    public static void Hafta10()
+    {
+        try
+        {
+            // --- 1) Layer'lar: 8 = Ragdoll, 9 = Character ---
+            if (!SetupLayers()) return;
+
+            // --- 2) Layer Collision Matrix: Ragdoll x Character çarpışmasın ---
+            SetupCollisionMatrix();
+
+            // --- 3) Zombi (Enemy prefab) ---
+            GameObject root = PrefabUtility.LoadPrefabContents(EnemyPrefabPath);
+            try
+            {
+                if (!SetupCharacterRagdoll(root, "Zombi")) return;
+                PrefabUtility.SaveAsPrefabAsset(root, EnemyPrefabPath);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+
+            // --- 4) Oyuncu (sahnedeki Player tag'li obje = Capsule) ---
+            GameObject player = GameObject.FindGameObjectWithTag("Player");
+            if (player == null)
+            {
+                Debug.LogError("[Hafta 10] Sahnede 'Player' tag'li obje yok. SampleScene açık mı?");
+                return;
+            }
+            if (!SetupCharacterRagdoll(player, "Oyuncu")) return;
+            if (player.GetComponent<Health>() == null)
+            {
+                player.AddComponent<Health>();
+                Debug.Log("[Hafta 10] Oyuncuya Health eklendi.");
+            }
+
+            EditorSceneManager.MarkSceneDirty(player.scene);
+            EditorSceneManager.SaveScene(player.scene);
+            AssetDatabase.SaveAssets();
+
+            Debug.Log("<b>[Hafta 10] TAMAM.</b> Play'e bas, zombi öldür. Oyuncuyu test etmek için: Play modunda Capsule'u seç, " +
+                      "Inspector'da Health'e sağ tıkla -> 'Test: Hemen Öldür'.");
+        }
+        catch (Exception e)
+        {
+            Debug.LogError("[Hafta 10] Hata: " + e);
+        }
+    }
+
+    static bool SetupLayers()
+    {
+        UnityEngine.Object tagManager = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/TagManager.asset")[0];
+        SerializedObject so = new SerializedObject(tagManager);
+        SerializedProperty layers = so.FindProperty("layers");
+
+        if (!SetLayerName(layers, RagdollLayer, "Ragdoll")) return false;
+        if (!SetLayerName(layers, CharacterLayer, "Character")) return false;
+
+        so.ApplyModifiedPropertiesWithoutUndo();
+        Debug.Log("[Hafta 10] Layer'lar hazır: 8 = Ragdoll, 9 = Character.");
+        return true;
+    }
+
+    static bool SetLayerName(SerializedProperty layers, int index, string name)
+    {
+        SerializedProperty p = layers.GetArrayElementAtIndex(index);
+        if (!string.IsNullOrEmpty(p.stringValue) && p.stringValue != name)
+        {
+            Debug.LogError("[Hafta 10] User Layer " + index + " zaten '" + p.stringValue + "' olarak kullanılıyor. " +
+                           "Edit > Project Settings > Tags and Layers'tan boşalt ve tekrar dene.");
+            return false;
+        }
+        p.stringValue = name;
+        return true;
+    }
+
+    static void SetupCollisionMatrix()
+    {
+        Physics.IgnoreLayerCollision(RagdollLayer, CharacterLayer, true);
+
+        // Ayarın projeye kaydedildiğinden emin olmak için dosyaya da yazıyoruz
+        UnityEngine.Object[] dyn = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/DynamicsManager.asset");
+        if (dyn != null && dyn.Length > 0)
+        {
+            SerializedObject so = new SerializedObject(dyn[0]);
+            SerializedProperty matrix = so.FindProperty("m_LayerCollisionMatrix");
+            if (matrix != null && matrix.isArray && matrix.arraySize > CharacterLayer)
+            {
+                SerializedProperty r = matrix.GetArrayElementAtIndex(RagdollLayer);
+                SerializedProperty c = matrix.GetArrayElementAtIndex(CharacterLayer);
+                r.uintValue = r.uintValue & ~(1u << CharacterLayer);
+                c.uintValue = c.uintValue & ~(1u << RagdollLayer);
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
+        }
+        Debug.Log("[Hafta 10] Layer Collision Matrix: Ragdoll ile Character artık çarpışmıyor.");
+    }
+
+    // Ragdoll Wizard'ı çalıştırır, layer'ları ayarlar, Ragdoll scriptini ekler.
+    static bool SetupCharacterRagdoll(GameObject root, string label)
+    {
+        Animator anim = root.GetComponentInChildren<Animator>();
+        if (anim == null || !anim.isHuman)
+        {
+            Debug.LogError("[Hafta 10] " + label + ": Humanoid Animator bulunamadı.");
+            return false;
+        }
+
+        if (!RunRagdollWizard(anim, label)) return false;
+
+        // 3D model ve tüm kemikleri -> Ragdoll layer'ı ("Yes, change children")
+        foreach (Transform t in anim.GetComponentsInChildren<Transform>(true))
+        {
+            t.gameObject.layer = RagdollLayer;
+        }
+        // Character Controller'ı tutan parent -> Character layer'ı ("No, this object only")
+        root.layer = CharacterLayer;
+
+        if (root.GetComponent<Ragdoll>() == null)
+        {
+            root.AddComponent<Ragdoll>();
+        }
+
+        Debug.Log("[Hafta 10] " + label + ": ragdoll oluşturuldu, layer'lar ayarlandı, Ragdoll scripti eklendi.");
+        return true;
+    }
+
+    static bool RunRagdollWizard(Animator anim, string label)
+    {
+        // Unity'nin GameObject > 3D Object > Ragdoll... penceresinin kendisi
+        Type wizardType = AppDomain.CurrentDomain.GetAssemblies()
+            .Select(a => a.GetType("UnityEditor.RagdollBuilder"))
+            .FirstOrDefault(t => t != null);
+        if (wizardType == null)
+        {
+            Debug.LogError("[Hafta 10] Unity'nin Ragdoll Wizard'ı bulunamadı. Ragdoll'u elle oluşturman gerekecek.");
+            return false;
+        }
+
+        ScriptableObject wizard = ScriptableObject.CreateInstance(wizardType);
+        try
+        {
+            // PDF'teki kemik eşleştirmesi; kemikleri Humanoid avatar'dan alıyoruz
+            Transform spine = anim.GetBoneTransform(HumanBodyBones.Chest);
+            if (spine == null) spine = anim.GetBoneTransform(HumanBodyBones.Spine);
+
+            SetField(wizard, "pelvis", anim.GetBoneTransform(HumanBodyBones.Hips));
+            SetField(wizard, "leftHips", anim.GetBoneTransform(HumanBodyBones.LeftUpperLeg));
+            SetField(wizard, "leftKnee", anim.GetBoneTransform(HumanBodyBones.LeftLowerLeg));
+            SetField(wizard, "leftFoot", anim.GetBoneTransform(HumanBodyBones.LeftFoot));
+            SetField(wizard, "rightHips", anim.GetBoneTransform(HumanBodyBones.RightUpperLeg));
+            SetField(wizard, "rightKnee", anim.GetBoneTransform(HumanBodyBones.RightLowerLeg));
+            SetField(wizard, "rightFoot", anim.GetBoneTransform(HumanBodyBones.RightFoot));
+            SetField(wizard, "leftArm", anim.GetBoneTransform(HumanBodyBones.LeftUpperArm));
+            SetField(wizard, "leftElbow", anim.GetBoneTransform(HumanBodyBones.LeftLowerArm));
+            SetField(wizard, "rightArm", anim.GetBoneTransform(HumanBodyBones.RightUpperArm));
+            SetField(wizard, "rightElbow", anim.GetBoneTransform(HumanBodyBones.RightLowerArm));
+            SetField(wizard, "middleSpine", spine);
+            SetField(wizard, "head", anim.GetBoneTransform(HumanBodyBones.Head));
+            SetField(wizard, "totalMass", 20f);
+            SetField(wizard, "strength", 0f);
+
+            Invoke(wizard, "OnWizardUpdate");
+
+            ScriptableWizard sw = wizard as ScriptableWizard;
+            if (sw != null && !string.IsNullOrEmpty(sw.errorString))
+            {
+                Debug.LogError("[Hafta 10] " + label + " Ragdoll Wizard hatası: " + sw.errorString);
+                return false;
+            }
+
+            Invoke(wizard, "OnWizardCreate");
+            return true;
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(wizard);
+        }
+    }
+
+    static void SetField(object target, string name, object value)
+    {
+        FieldInfo f = target.GetType().GetField(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        if (f == null)
+        {
+            Debug.LogWarning("[Hafta 10] Ragdoll Wizard alanı bulunamadı: " + name);
+            return;
+        }
+        f.SetValue(target, value);
+    }
+
+    static void Invoke(object target, string method)
+    {
+        MethodInfo m = target.GetType().GetMethod(method, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        if (m == null)
+        {
+            throw new Exception("Ragdoll Wizard metodu bulunamadı: " + method);
+        }
+        m.Invoke(target, null);
+    }
+}

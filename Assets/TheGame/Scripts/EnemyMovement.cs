@@ -36,7 +36,10 @@ public class EnemyMovement : MonoBehaviour
         velocity.y = _yVelocity;
 
         direction.y = 0;
-        transform.rotation = Quaternion.LookRotation(direction);
+        if (direction != Vector3.zero) // oyuncunun tam üstündeyken uyarı vermesin
+        {
+            transform.rotation = Quaternion.LookRotation(direction);
+        }
 
         _controller.Move(velocity * Time.deltaTime);
     }
