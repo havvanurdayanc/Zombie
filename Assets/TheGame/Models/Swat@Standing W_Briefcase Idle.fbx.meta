@@ -3,7 +3,17 @@ guid: c3f5a795786bf3949aae55926f4e46e2
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Soldier_body1
+    second: {fileID: 2100000, guid: e7e59730e47d256499f9d03acc8630d7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Soldier_head6
+    second: {fileID: 2100000, guid: 6e7054b84f9bb384e959dc052899949b, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

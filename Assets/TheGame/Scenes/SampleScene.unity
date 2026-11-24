@@ -119,24 +119,6 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
---- !u!1 &234960387 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 7054677511585479786, guid: e68ab7059893d5c4ebdc700eaa803048, type: 3}
-  m_PrefabInstance: {fileID: 441602640}
-  m_PrefabAsset: {fileID: 0}
---- !u!114 &234960394
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 234960387}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 3e8cf85f57672c34b810fce80b589a82, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Health
-  _maximumHealth: 100
 --- !u!1 &330585543
 GameObject:
   m_ObjectHideFlags: 0
@@ -456,10 +438,7 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents:
-    - targetCorrespondingSourceObject: {fileID: 7054677511585479786, guid: e68ab7059893d5c4ebdc700eaa803048, type: 3}
-      insertIndex: 5
-      addedObject: {fileID: 234960394}
+    m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: e68ab7059893d5c4ebdc700eaa803048, type: 3}
 --- !u!1001 &549421684
 PrefabInstance:
@@ -540,10 +519,7 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents:
-    - targetCorrespondingSourceObject: {fileID: 7054677511585479786, guid: e68ab7059893d5c4ebdc700eaa803048, type: 3}
-      insertIndex: 5
-      addedObject: {fileID: 1419852532}
+    m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: e68ab7059893d5c4ebdc700eaa803048, type: 3}
 --- !u!1 &626110925
 GameObject:
@@ -1067,24 +1043,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: c3f5a795786bf3949aae55926f4e46e2, type: 3}
   m_PrefabInstance: {fileID: 1811034997}
   m_PrefabAsset: {fileID: 0}
---- !u!1 &1419852525 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 7054677511585479786, guid: e68ab7059893d5c4ebdc700eaa803048, type: 3}
-  m_PrefabInstance: {fileID: 549421684}
-  m_PrefabAsset: {fileID: 0}
---- !u!114 &1419852532
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1419852525}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 3e8cf85f57672c34b810fce80b589a82, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Health
-  _maximumHealth: 100
 --- !u!1 &1504992371
 GameObject:
   m_ObjectHideFlags: 0
