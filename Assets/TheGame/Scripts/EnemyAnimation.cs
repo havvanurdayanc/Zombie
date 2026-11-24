@@ -32,9 +32,20 @@ public class EnemyAnimation : MonoBehaviour
             return;
         }
 
+        // Inspector'da controller bağlı değilse Resources klasöründen bul
+        if (_controller == null)
+        {
+            _controller = Resources.Load<RuntimeAnimatorController>("ZombieAnimatorController");
+        }
+
         if (_controller != null)
         {
             _animator.runtimeAnimatorController = _controller;
+        }
+        else
+        {
+            Debug.LogWarning("EnemyAnimation: ZombieAnimatorController bulunamadı. 'Zombi Odev > 1' menüsünü çalıştır.", this);
+            return;
         }
 
         // Animasyon zombiyi kendi başına ileri itmesin; hareketi EnemyMovement yapıyor
@@ -59,11 +70,5 @@ public class EnemyAnimation : MonoBehaviour
             float stride = _walkAnimationMetersPerSecond * transform.lossyScale.y;
             _animator.speed = movement.MoveSpeed / stride;
         }
-
-        // Teşhis için: Console'da her zombi için bir satır
-        Debug.Log("[EnemyAnimation] " + name + " | controller: " +
-                  (_animator.runtimeAnimatorController != null ? _animator.runtimeAnimatorController.name : "YOK") +
-                  " | avatar: " + (_animator.avatar != null ? _animator.avatar.name + (_animator.avatar.isValid ? " (geçerli)" : " (GEÇERSİZ)") : "YOK") +
-                  " | hız: " + _animator.speed.ToString("0.00"), this);
     }
 }

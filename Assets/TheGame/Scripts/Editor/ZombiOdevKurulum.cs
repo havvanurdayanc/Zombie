@@ -23,7 +23,9 @@ public static class ZombiOdevKurulum
     const string StrafeRightPath = ModelsDir + "Swat@Pistol Right.fbx";
     const string WalkBackPath = ModelsDir + "Swat@Pistol Walk Backward.fbx";
     const string PlayerControllerPath = ModelsDir + "PlayerAnimatorController.controller";
-    const string ZombieControllerPath = ModelsDir + "ZombieAnimatorController.controller";
+    const string OldZombieControllerPath = ModelsDir + "ZombieAnimatorController.controller";
+    // Resources klasöründe ki EnemyAnimation gerekirse kendisi bulabilsin
+    const string ZombieControllerPath = "Assets/TheGame/Resources/ZombieAnimatorController.controller";
     const string EnemyPrefabPath = "Assets/TheGame/Prefabs/Enemy.prefab";
 
     const int RagdollLayer = 8;
@@ -101,13 +103,29 @@ public static class ZombiOdevKurulum
                 zombieWalk = walkClip;
             }
 
-            if (AssetDatabase.LoadAssetAtPath<AnimatorController>(ZombieControllerPath) != null)
+            if (!AssetDatabase.IsValidFolder("Assets/TheGame/Resources"))
             {
-                AssetDatabase.DeleteAsset(ZombieControllerPath);
+                AssetDatabase.CreateFolder("Assets/TheGame", "Resources");
             }
-            AnimatorController zombieCtrl = AnimatorController.CreateAnimatorControllerAtPathWithClip(ZombieControllerPath, zombieWalk);
-            AnimatorState walkState = zombieCtrl.layers[0].stateMachine.defaultState;
-            walkState.name = "Walk";
+            // Eski yerdeki controller'ı (varsa) taşı; silip yeniden oluşturmuyoruz ki bağlantılar kopmasın
+            if (AssetDatabase.LoadAssetAtPath<AnimatorController>(OldZombieControllerPath) != null &&
+                AssetDatabase.LoadAssetAtPath<AnimatorController>(ZombieControllerPath) == null)
+            {
+                AssetDatabase.MoveAsset(OldZombieControllerPath, ZombieControllerPath);
+            }
+            AnimatorController zombieCtrl = AssetDatabase.LoadAssetAtPath<AnimatorController>(ZombieControllerPath);
+            if (zombieCtrl == null)
+            {
+                zombieCtrl = AnimatorController.CreateAnimatorControllerAtPath(ZombieControllerPath);
+            }
+            AnimatorStateMachine zsm = zombieCtrl.layers[0].stateMachine;
+            foreach (ChildAnimatorState cs in zsm.states.ToArray())
+            {
+                zsm.RemoveState(cs.state);
+            }
+            AnimatorState walkState = zsm.AddState("Walk");
+            walkState.motion = zombieWalk;
+            zsm.defaultState = walkState;
             EditorUtility.SetDirty(zombieCtrl);
             Debug.Log("[Hafta 9] ZombieAnimatorController oluşturuldu (tek state: Walk).");
 
