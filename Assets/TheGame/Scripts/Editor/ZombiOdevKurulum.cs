@@ -383,6 +383,110 @@ public static class ZombiOdevKurulum
     }
 
     // =====================================================================
+    // EKSTRA: Askerin (Swat) kıyafet texture'ları
+    // PDF: "Player isimli kaplamayı (texture) materyale sürükleyin" adımı.
+    // Mixamo modelinde resimler FBX'in içine gömülü; onları dışarı çıkarıp
+    // URP Lit materyallere bağlıyoruz.
+    // =====================================================================
+    [MenuItem("Zombi Odev/3 - Asker Kiyafetini Duzelt")]
+    public static void AskerKiyafeti()
+    {
+        try
+        {
+            ModelImporter imp = (ModelImporter)AssetImporter.GetAtPath(SwatModelPath);
+            string parent = ModelsDir.TrimEnd('/');
+            string texDir = parent + "/SwatTextures";
+            string matDir = parent + "/SwatMaterials";
+            if (!AssetDatabase.IsValidFolder(texDir)) AssetDatabase.CreateFolder(parent, "SwatTextures");
+            if (!AssetDatabase.IsValidFolder(matDir)) AssetDatabase.CreateFolder(parent, "SwatMaterials");
+
+            // 1) Gömülü resimleri dışarı çıkar
+            if (!imp.ExtractTextures(texDir))
+            {
+                Debug.LogWarning("[Asker] Texture'lar çıkarılamadı (zaten çıkarılmış olabilir).");
+            }
+            AssetDatabase.Refresh();
+
+            // Normal map'leri "Normal map" olarak işaretle
+            foreach (string guid in AssetDatabase.FindAssets("t:Texture2D", new[] { texDir }))
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                if (path.ToLowerInvariant().Contains("normal"))
+                {
+                    TextureImporter ti = AssetImporter.GetAtPath(path) as TextureImporter;
+                    if (ti != null && ti.textureType != TextureImporterType.NormalMap)
+                    {
+                        ti.textureType = TextureImporterType.NormalMap;
+                        ti.SaveAndReimport();
+                    }
+                }
+            }
+            imp.SaveAndReimport();
+
+            // 2) Materyalleri FBX'in dışına çıkar ki düzenleyebilelim
+            Material[] embedded = AssetDatabase.LoadAllAssetsAtPath(SwatModelPath).OfType<Material>().ToArray();
+            foreach (Material m in embedded)
+            {
+                string safe = string.Join("_", m.name.Split(System.IO.Path.GetInvalidFileNameChars()));
+                string dst = matDir + "/" + safe + ".mat";
+                if (AssetDatabase.LoadAssetAtPath<Material>(dst) != null) continue;
+                string err = AssetDatabase.ExtractAsset(m, dst);
+                if (!string.IsNullOrEmpty(err)) Debug.LogWarning("[Asker] " + err);
+            }
+            AssetDatabase.WriteImportSettingsIfDirty(SwatModelPath);
+            AssetDatabase.ImportAsset(SwatModelPath, ImportAssetOptions.ForceUpdate);
+
+            // 3) Materyallere doğru resimleri ver (URP Lit)
+            Texture2D[] texs = AssetDatabase.FindAssets("t:Texture2D", new[] { texDir })
+                .Select(g => AssetDatabase.LoadAssetAtPath<Texture2D>(AssetDatabase.GUIDToAssetPath(g)))
+                .Where(t => t != null).ToArray();
+            Shader lit = Shader.Find("Universal Render Pipeline/Lit");
+
+            int count = 0;
+            foreach (string guid in AssetDatabase.FindAssets("t:Material", new[] { matDir }))
+            {
+                Material mat = AssetDatabase.LoadAssetAtPath<Material>(AssetDatabase.GUIDToAssetPath(guid));
+                if (mat == null) continue;
+
+                string key = mat.name.ToLowerInvariant().Contains("head") ? "head" : "body";
+                Texture2D diffuse = texs.FirstOrDefault(t => t.name.ToLowerInvariant().Contains(key) && t.name.ToLowerInvariant().Contains("diffuse"));
+                Texture2D normal = texs.FirstOrDefault(t => t.name.ToLowerInvariant().Contains(key) && t.name.ToLowerInvariant().Contains("normal"));
+
+                if (lit != null) mat.shader = lit;
+                mat.SetColor("_BaseColor", Color.white);
+                mat.SetColor("_Color", Color.white);
+                if (diffuse != null)
+                {
+                    mat.SetTexture("_BaseMap", diffuse);
+                    mat.SetTexture("_MainTex", diffuse);
+                }
+                if (normal != null)
+                {
+                    mat.SetTexture("_BumpMap", normal);
+                    mat.EnableKeyword("_NORMALMAP");
+                }
+                // Beyaz parlamayı kapat
+                mat.SetColor("_EmissionColor", Color.black);
+                mat.DisableKeyword("_EMISSION");
+                mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.EmissiveIsBlack;
+                mat.SetFloat("_Metallic", 0f);
+                mat.SetFloat("_Smoothness", 0.25f);
+                EditorUtility.SetDirty(mat);
+
+                Debug.Log("[Asker] " + mat.name + " -> " + (diffuse != null ? diffuse.name : "RESİM BULUNAMADI"));
+                count++;
+            }
+
+            AssetDatabase.SaveAssets();
+            Debug.Log("<b>[Asker] TAMAM.</b> " + count + " materyal düzeltildi. Asker artık renkli görünmeli.");
+        }
+        catch (Exception e)
+        {
+            Debug.LogError("[Asker] Hata: " + e);
+        }
+    }
+
+    // =====================================================================
     // HAFTA 10: Ragdoll Sistemi
     // =====================================================================
     [MenuItem("Zombi Odev/2 - Hafta 10 Ragdoll Kur")]

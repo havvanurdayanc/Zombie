@@ -39,6 +39,14 @@ public class EnemyAnimation : MonoBehaviour
 
         // Animasyon zombiyi kendi başına ileri itmesin; hareketi EnemyMovement yapıyor
         _animator.applyRootMotion = false;
+        // Kamera görmese bile animasyon dursun istemiyoruz
+        _animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+
+        if (!_animator.HasState(0, Animator.StringToHash(_walkState)))
+        {
+            Debug.LogWarning("EnemyAnimation: '" + _walkState + "' state'i bulunamadı. Controller: " +
+                             (_animator.runtimeAnimatorController != null ? _animator.runtimeAnimatorController.name : "YOK"), this);
+        }
 
         // Rastgele bir kareden başla (PDF'teki normalizedTime = Random.value)
         _animator.Play(_walkState, 0, Random.value);
@@ -51,5 +59,11 @@ public class EnemyAnimation : MonoBehaviour
             float stride = _walkAnimationMetersPerSecond * transform.lossyScale.y;
             _animator.speed = movement.MoveSpeed / stride;
         }
+
+        // Teşhis için: Console'da her zombi için bir satır
+        Debug.Log("[EnemyAnimation] " + name + " | controller: " +
+                  (_animator.runtimeAnimatorController != null ? _animator.runtimeAnimatorController.name : "YOK") +
+                  " | avatar: " + (_animator.avatar != null ? _animator.avatar.name + (_animator.avatar.isValid ? " (geçerli)" : " (GEÇERSİZ)") : "YOK") +
+                  " | hız: " + _animator.speed.ToString("0.00"), this);
     }
 }
