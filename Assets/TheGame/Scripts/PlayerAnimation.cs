@@ -12,11 +12,9 @@ public class PlayerAnimation : MonoBehaviour
             _anim = GetComponentInChildren<Animator>();
         }
 
-        // Hala bulunamadıysa sahnedeki en yakın Animator'ü ara
-        if (_anim == null)
-        {
-            _anim = FindFirstObjectByType<Animator>();
-        }
+        // NOT: Eskiden burada sahnedeki herhangi bir Animator aranıyordu.
+        // Bu yüzden yanlışlıkla zombinin Animator'üne komut gidip
+        // "Parameter 'Motion' does not exist" uyarısı çıkıyordu. Kaldırıldı.
     }
 
     void Update()

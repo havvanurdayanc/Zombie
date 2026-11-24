@@ -76,9 +76,9 @@ public static class ZombiOdevKurulum
             Debug.Log("[Hafta 9] Oyuncu klipleri hazır: Idle, Walk (Loop Time açık).");
 
             // Sağa/sola/geri animasyonları (Mixamo'dan indirildiyse kullan, yoksa Walk)
-            AnimationClip leftClip = PrepareOptionalClip(StrafeLeftPath, "StrafeLeft");
-            AnimationClip rightClip = PrepareOptionalClip(StrafeRightPath, "StrafeRight");
-            AnimationClip backClip = PrepareOptionalClip(WalkBackPath, "WalkBack");
+            AnimationClip leftClip = PrepareOptionalClip(FindModel(StrafeLeftPath, "left"), "StrafeLeft");
+            AnimationClip rightClip = PrepareOptionalClip(FindModel(StrafeRightPath, "right"), "StrafeRight");
+            AnimationClip backClip = PrepareOptionalClip(FindModel(WalkBackPath, "back"), "WalkBack");
 
             // --- 2) PlayerAnimatorController'ı PDF'teki gibi düzelt ---
             FixPlayerController(idleClip, walkClip, leftClip, rightClip, backClip);
@@ -330,8 +330,28 @@ public static class ZombiOdevKurulum
         imp.SaveAndReimport();
     }
 
+    // Önce tam ismi dener; yoksa Models klasöründe adında anahtar kelime geçen
+    // (büyük/küçük harf fark etmez) bir Swat@ / .fbx dosyası arar.
+    static string FindModel(string exactPath, string keyword)
+    {
+        if (AssetImporter.GetAtPath(exactPath) is ModelImporter) return exactPath;
+
+        foreach (string guid in AssetDatabase.FindAssets("t:Model", new[] { ModelsDir.TrimEnd('/') }))
+        {
+            string path = AssetDatabase.GUIDToAssetPath(guid);
+            string file = System.IO.Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
+            if (file.Contains(keyword) && path.ToLowerInvariant().EndsWith(".fbx"))
+            {
+                Debug.Log("[Hafta 9] '" + keyword + "' için bulunan dosya: " + path);
+                return path;
+            }
+        }
+        return null;
+    }
+
     static AnimationClip PrepareOptionalClip(string path, string clipName)
     {
+        if (string.IsNullOrEmpty(path)) return null;
         ModelImporter imp = AssetImporter.GetAtPath(path) as ModelImporter;
         if (imp == null) return null; // dosya yok, sorun değil
 
