@@ -41,10 +41,12 @@ public static class ZombiOdevKurulum
                 return;
             }
 
-            // Swat@Idle: Humanoid, avatar'ı Swat modelinden kopyala, döngüsel (Loop Time) "Idle" klibi
+            // Swat@Idle: Humanoid, kendi avatar'ını oluştursun (Create From This Model),
+            // döngüsel (Loop Time) "Idle" klibi
             ModelImporter idleImp = (ModelImporter)AssetImporter.GetAtPath(SwatIdlePath);
+            idleImp.sourceAvatar = null;
             idleImp.animationType = ModelImporterAnimationType.Human;
-            idleImp.sourceAvatar = swatAvatar; // avatarSetup = CopyFromOther olur
+            idleImp.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
             idleImp.SaveAndReimport();
             SetSingleLoopingClip(idleImp, "Idle");
 
@@ -53,6 +55,14 @@ public static class ZombiOdevKurulum
             SetSingleLoopingClip(walkImp, "Walk");
 
             AnimationClip idleClip = LoadClip(SwatIdlePath, "Idle");
+            if (idleClip == null)
+            {
+                // Yedek plan: Swat modelinin kendi içindeki çantalı bekleme animasyonu
+                Debug.LogWarning("[Hafta 9] Swat@Idle kullanılamadı, modelin kendi bekleme animasyonu kullanılacak.");
+                ModelImporter modelImp = (ModelImporter)AssetImporter.GetAtPath(SwatModelPath);
+                SetSingleLoopingClip(modelImp, "Idle");
+                idleClip = LoadClip(SwatModelPath, "Idle");
+            }
             AnimationClip walkClip = LoadClip(SwatWalkPath, "Walk");
             if (idleClip == null || walkClip == null)
             {
