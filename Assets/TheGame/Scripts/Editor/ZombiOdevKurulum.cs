@@ -19,9 +19,9 @@ public static class ZombiOdevKurulum
     const string SwatWalkPath = ModelsDir + "Swat@Pistol Walk.fbx";
     const string XBotWalkPath = ModelsDir + "X Bot@Walking.fbx";
     // Mixamo'dan indirilecek (isteğe bağlı) animasyonlar
-    const string StrafeLeftPath = ModelsDir + "Swat@Strafe Left.fbx";
-    const string StrafeRightPath = ModelsDir + "Swat@Strafe Right.fbx";
-    const string WalkBackPath = ModelsDir + "Swat@Walk Back.fbx";
+    const string StrafeLeftPath = ModelsDir + "Swat@Pistol Left.fbx";
+    const string StrafeRightPath = ModelsDir + "Swat@Pistol Right.fbx";
+    const string WalkBackPath = ModelsDir + "Swat@Pistol Walk Backward.fbx";
     const string PlayerControllerPath = ModelsDir + "PlayerAnimatorController.controller";
     const string ZombieControllerPath = ModelsDir + "ZombieAnimatorController.controller";
     const string EnemyPrefabPath = "Assets/TheGame/Prefabs/Enemy.prefab";
@@ -334,18 +334,24 @@ public static class ZombiOdevKurulum
     // (büyük/küçük harf fark etmez) bir Swat@ / .fbx dosyası arar.
     static string FindModel(string exactPath, string keyword)
     {
-        if (AssetImporter.GetAtPath(exactPath) is ModelImporter) return exactPath;
-
-        foreach (string guid in AssetDatabase.FindAssets("t:Model", new[] { ModelsDir.TrimEnd('/') }))
+        if (AssetImporter.GetAtPath(exactPath) is ModelImporter)
         {
-            string path = AssetDatabase.GUIDToAssetPath(guid);
+            Debug.Log("[Hafta 9] '" + keyword + "' için bulunan dosya: " + exactPath);
+            return exactPath;
+        }
+
+        // Klasördeki .fbx dosyalarına doğrudan bak
+        foreach (string full in System.IO.Directory.GetFiles(ModelsDir, "*.fbx"))
+        {
+            string path = full.Replace('\\', '/');
             string file = System.IO.Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
-            if (file.Contains(keyword) && path.ToLowerInvariant().EndsWith(".fbx"))
+            if (file.Contains(keyword))
             {
                 Debug.Log("[Hafta 9] '" + keyword + "' için bulunan dosya: " + path);
                 return path;
             }
         }
+        Debug.Log("[Hafta 9] Adında '" + keyword + "' geçen .fbx bulunamadı (" + ModelsDir + ").");
         return null;
     }
 
