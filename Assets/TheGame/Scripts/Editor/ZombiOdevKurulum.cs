@@ -519,11 +519,12 @@ public static class ZombiOdevKurulum
             SetupCollisionMatrix();
 
             // --- 3) Zombi (Enemy prefab) ---
+            bool zombieOk;
             GameObject root = PrefabUtility.LoadPrefabContents(EnemyPrefabPath);
             try
             {
-                if (!SetupCharacterRagdoll(root, "Zombi")) return;
-                PrefabUtility.SaveAsPrefabAsset(root, EnemyPrefabPath);
+                zombieOk = SetupCharacterRagdoll(root, "Zombi");
+                if (zombieOk) PrefabUtility.SaveAsPrefabAsset(root, EnemyPrefabPath);
             }
             finally
             {
@@ -537,7 +538,7 @@ public static class ZombiOdevKurulum
                 Debug.LogError("[Hafta 10] Sahnede 'Player' tag'li obje yok. SampleScene açık mı?");
                 return;
             }
-            if (!SetupCharacterRagdoll(player, "Oyuncu")) return;
+            bool playerOk = SetupCharacterRagdoll(player, "Oyuncu");
             if (player.GetComponent<Health>() == null)
             {
                 player.AddComponent<Health>();
@@ -547,6 +548,13 @@ public static class ZombiOdevKurulum
             EditorSceneManager.MarkSceneDirty(player.scene);
             EditorSceneManager.SaveScene(player.scene);
             AssetDatabase.SaveAssets();
+
+            if (!zombieOk || !playerOk)
+            {
+                Debug.LogWarning("<b>[Hafta 10] YARIM KALDI.</b> " + (zombieOk ? "" : "Zombi ") + (playerOk ? "" : "Oyuncu ") +
+                                 "için ragdoll'u elle oluşturup menüyü tekrar çalıştır.");
+                return;
+            }
 
             Debug.Log("<b>[Hafta 10] TAMAM.</b> Play'e bas, zombi öldür. Oyuncuyu test etmek için: Play modunda Capsule'u seç, " +
                       "Inspector'da Health'e sağ tıkla -> 'Test: Hemen Öldür'.");
@@ -616,7 +624,17 @@ public static class ZombiOdevKurulum
             return false;
         }
 
-        if (!RunRagdollWizard(anim, label)) return false;
+        bool hasRagdoll = anim.GetComponentsInChildren<CharacterJoint>(true).Length > 0;
+        if (hasRagdoll)
+        {
+            Debug.Log("[Hafta 10] " + label + ": ragdoll zaten var (elle oluşturulmuş), wizard atlanıyor.");
+        }
+        else if (!RunRagdollWizard(anim, label))
+        {
+            Debug.LogWarning("[Hafta 10] " + label + ": Ragdoll otomatik oluşturulamadı. " +
+                             "Ragdoll'u GameObject > 3D Object > Ragdoll... ile ELLE oluştur, sonra bu menüyü tekrar çalıştır.");
+            return false;
+        }
 
         // 3D model ve tüm kemikleri -> Ragdoll layer'ı ("Yes, change children")
         foreach (Transform t in anim.GetComponentsInChildren<Transform>(true))
@@ -637,75 +655,86 @@ public static class ZombiOdevKurulum
 
     static bool RunRagdollWizard(Animator anim, string label)
     {
-        // Unity'nin GameObject > 3D Object > Ragdoll... penceresinin kendisi
+        // Unity'nin GameObject > 3D Object > Ragdoll... penceresinin arkasındaki sınıf
         Type wizardType = AppDomain.CurrentDomain.GetAssemblies()
             .Select(a => a.GetType("UnityEditor.RagdollBuilder"))
             .FirstOrDefault(t => t != null);
-        if (wizardType == null)
-        {
-            Debug.LogError("[Hafta 10] Unity'nin Ragdoll Wizard'ı bulunamadı. Ragdoll'u elle oluşturman gerekecek.");
-            return false;
-        }
+        if (wizardType == null) return false;
 
-        ScriptableObject wizard = ScriptableObject.CreateInstance(wizardType);
+        object wizard = null;
         try
         {
-            // PDF'teki kemik eşleştirmesi; kemikleri Humanoid avatar'dan alıyoruz
+            if (typeof(ScriptableObject).IsAssignableFrom(wizardType) && !wizardType.IsAbstract)
+            {
+                // Bazı Unity sürümlerinde bu da hata verir; o zaman aşağıda yakalanır
+                wizard = ScriptableObject.CreateInstance(wizardType);
+            }
+            if (wizard == null && !wizardType.IsAbstract && wizardType.GetConstructor(
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, Type.EmptyTypes, null) != null)
+            {
+                wizard = Activator.CreateInstance(wizardType, true);
+            }
+        }
+        catch (Exception)
+        {
+            wizard = null;
+        }
+        if (wizard == null) return false;
+
+        try
+        {
             Transform spine = anim.GetBoneTransform(HumanBodyBones.Chest);
             if (spine == null) spine = anim.GetBoneTransform(HumanBodyBones.Spine);
 
-            SetField(wizard, "pelvis", anim.GetBoneTransform(HumanBodyBones.Hips));
-            SetField(wizard, "leftHips", anim.GetBoneTransform(HumanBodyBones.LeftUpperLeg));
-            SetField(wizard, "leftKnee", anim.GetBoneTransform(HumanBodyBones.LeftLowerLeg));
-            SetField(wizard, "leftFoot", anim.GetBoneTransform(HumanBodyBones.LeftFoot));
-            SetField(wizard, "rightHips", anim.GetBoneTransform(HumanBodyBones.RightUpperLeg));
-            SetField(wizard, "rightKnee", anim.GetBoneTransform(HumanBodyBones.RightLowerLeg));
-            SetField(wizard, "rightFoot", anim.GetBoneTransform(HumanBodyBones.RightFoot));
-            SetField(wizard, "leftArm", anim.GetBoneTransform(HumanBodyBones.LeftUpperArm));
-            SetField(wizard, "leftElbow", anim.GetBoneTransform(HumanBodyBones.LeftLowerArm));
-            SetField(wizard, "rightArm", anim.GetBoneTransform(HumanBodyBones.RightUpperArm));
-            SetField(wizard, "rightElbow", anim.GetBoneTransform(HumanBodyBones.RightLowerArm));
-            SetField(wizard, "middleSpine", spine);
-            SetField(wizard, "head", anim.GetBoneTransform(HumanBodyBones.Head));
+            bool ok =
+                SetField(wizard, "pelvis", anim.GetBoneTransform(HumanBodyBones.Hips)) &
+                SetField(wizard, "leftHips", anim.GetBoneTransform(HumanBodyBones.LeftUpperLeg)) &
+                SetField(wizard, "leftKnee", anim.GetBoneTransform(HumanBodyBones.LeftLowerLeg)) &
+                SetField(wizard, "leftFoot", anim.GetBoneTransform(HumanBodyBones.LeftFoot)) &
+                SetField(wizard, "rightHips", anim.GetBoneTransform(HumanBodyBones.RightUpperLeg)) &
+                SetField(wizard, "rightKnee", anim.GetBoneTransform(HumanBodyBones.RightLowerLeg)) &
+                SetField(wizard, "rightFoot", anim.GetBoneTransform(HumanBodyBones.RightFoot)) &
+                SetField(wizard, "leftArm", anim.GetBoneTransform(HumanBodyBones.LeftUpperArm)) &
+                SetField(wizard, "leftElbow", anim.GetBoneTransform(HumanBodyBones.LeftLowerArm)) &
+                SetField(wizard, "rightArm", anim.GetBoneTransform(HumanBodyBones.RightUpperArm)) &
+                SetField(wizard, "rightElbow", anim.GetBoneTransform(HumanBodyBones.RightLowerArm)) &
+                SetField(wizard, "middleSpine", spine) &
+                SetField(wizard, "head", anim.GetBoneTransform(HumanBodyBones.Head));
             SetField(wizard, "totalMass", 20f);
             SetField(wizard, "strength", 0f);
+            if (!ok) return false;
 
-            Invoke(wizard, "OnWizardUpdate");
+            TryInvoke(wizard, "OnWizardUpdate");
+            if (!TryInvoke(wizard, "OnWizardCreate")) return false;
 
-            ScriptableWizard sw = wizard as ScriptableWizard;
-            if (sw != null && !string.IsNullOrEmpty(sw.errorString))
-            {
-                Debug.LogError("[Hafta 10] " + label + " Ragdoll Wizard hatası: " + sw.errorString);
-                return false;
-            }
-
-            Invoke(wizard, "OnWizardCreate");
-            return true;
+            return anim.GetComponentsInChildren<CharacterJoint>(true).Length > 0;
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning("[Hafta 10] " + label + " otomatik ragdoll denemesi başarısız: " + e.Message);
+            return false;
         }
         finally
         {
-            UnityEngine.Object.DestroyImmediate(wizard);
+            UnityEngine.Object uo = wizard as UnityEngine.Object;
+            if (uo != null) UnityEngine.Object.DestroyImmediate(uo);
         }
     }
 
-    static void SetField(object target, string name, object value)
+    static bool SetField(object target, string name, object value)
     {
         FieldInfo f = target.GetType().GetField(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-        if (f == null)
-        {
-            Debug.LogWarning("[Hafta 10] Ragdoll Wizard alanı bulunamadı: " + name);
-            return;
-        }
+        if (f == null) return false;
         f.SetValue(target, value);
+        return true;
     }
 
-    static void Invoke(object target, string method)
+    static bool TryInvoke(object target, string method)
     {
-        MethodInfo m = target.GetType().GetMethod(method, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-        if (m == null)
-        {
-            throw new Exception("Ragdoll Wizard metodu bulunamadı: " + method);
-        }
+        MethodInfo m = target.GetType().GetMethod(method, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+            null, Type.EmptyTypes, null);
+        if (m == null) return false;
         m.Invoke(target, null);
+        return true;
     }
 }
