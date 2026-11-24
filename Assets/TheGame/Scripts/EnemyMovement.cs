@@ -14,6 +14,9 @@ public class EnemyMovement : MonoBehaviour
 
     float _yVelocity = 0.0f;
 
+    // EnemyAnimation, yürüme animasyonunun hızını buna göre ayarlıyor
+    public float MoveSpeed { get { return _moveSpeed; } }
+
     void Start()
     {
         GameObject playerGameObject = GameObject.FindGameObjectWithTag("Player");

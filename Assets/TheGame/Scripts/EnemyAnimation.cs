@@ -14,6 +14,12 @@ public class EnemyAnimation : MonoBehaviour
     [SerializeField]
     string _walkState = "Walk";
 
+    // Yürüme animasyonu normal hızda (1x) oynarken zombi saniyede kaç metre
+    // ilerliyormuş gibi görünüyor. Zombi hâlâ kayıyorsa bu sayıyı küçült,
+    // ayakları çok hızlı gidiyorsa büyüt.
+    [SerializeField]
+    float _walkAnimationMetersPerSecond = 1.4f;
+
     Animator _animator;
 
     void Start()
@@ -37,7 +43,13 @@ public class EnemyAnimation : MonoBehaviour
         // Rastgele bir kareden başla (PDF'teki normalizedTime = Random.value)
         _animator.Play(_walkState, 0, Random.value);
 
-        // Her zombi biraz farklı hızda yürüsün (PDF'teki 3 farklı yürüme yerine)
-        _animator.speed = Random.Range(0.85f, 1.15f);
+        // Animasyon hızını zombinin gerçek yürüme hızına eşitle (kaymasın diye).
+        // Zombi küçültülmüşse (scale 0.8 gibi) adımları da kısalır, onu da hesaba katıyoruz.
+        EnemyMovement movement = GetComponent<EnemyMovement>();
+        if (movement != null)
+        {
+            float stride = _walkAnimationMetersPerSecond * transform.lossyScale.y;
+            _animator.speed = movement.MoveSpeed / stride;
+        }
     }
 }
