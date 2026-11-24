@@ -18,6 +18,10 @@ public static class ZombiOdevKurulum
     const string SwatIdlePath = ModelsDir + "Swat@Idle.fbx";
     const string SwatWalkPath = ModelsDir + "Swat@Pistol Walk.fbx";
     const string XBotWalkPath = ModelsDir + "X Bot@Walking.fbx";
+    // Mixamo'dan indirilecek (isteğe bağlı) animasyonlar
+    const string StrafeLeftPath = ModelsDir + "Swat@Strafe Left.fbx";
+    const string StrafeRightPath = ModelsDir + "Swat@Strafe Right.fbx";
+    const string WalkBackPath = ModelsDir + "Swat@Walk Back.fbx";
     const string PlayerControllerPath = ModelsDir + "PlayerAnimatorController.controller";
     const string ZombieControllerPath = ModelsDir + "ZombieAnimatorController.controller";
     const string EnemyPrefabPath = "Assets/TheGame/Prefabs/Enemy.prefab";
@@ -71,8 +75,13 @@ public static class ZombiOdevKurulum
             }
             Debug.Log("[Hafta 9] Oyuncu klipleri hazır: Idle, Walk (Loop Time açık).");
 
+            // Sağa/sola/geri animasyonları (Mixamo'dan indirildiyse kullan, yoksa Walk)
+            AnimationClip leftClip = PrepareOptionalClip(StrafeLeftPath, "StrafeLeft");
+            AnimationClip rightClip = PrepareOptionalClip(StrafeRightPath, "StrafeRight");
+            AnimationClip backClip = PrepareOptionalClip(WalkBackPath, "WalkBack");
+
             // --- 2) PlayerAnimatorController'ı PDF'teki gibi düzelt ---
-            FixPlayerController(idleClip, walkClip);
+            FixPlayerController(idleClip, walkClip, leftClip, rightClip, backClip);
 
             // --- 3) Zombi yürüme animasyonu ---
             // X Bot@Walking'i Humanoid yapıyoruz ki zombi modeline uyabilsin (retarget)
@@ -170,7 +179,8 @@ public static class ZombiOdevKurulum
         }
     }
 
-    static void FixPlayerController(AnimationClip idleClip, AnimationClip walkClip)
+    static void FixPlayerController(AnimationClip idleClip, AnimationClip walkClip,
+        AnimationClip leftClip, AnimationClip rightClip, AnimationClip backClip)
     {
         AnimatorController ctrl = AssetDatabase.LoadAssetAtPath<AnimatorController>(PlayerControllerPath);
         if (ctrl == null)
@@ -200,22 +210,30 @@ public static class ZombiOdevKurulum
         idle.motion = idleClip;
 
         // RunForward blend tree: RunLeft(-1,0) RunForward(0,1) RunRight(1,0)
-        // Elimizde sadece ileri yürüme animasyonu olduğu için üçüne de Walk koyuyoruz.
+        // Sağa/sola animasyon yoksa onların yerine de ileri yürüme (Walk) kullanılır.
+        Motion left = leftClip != null ? (Motion)leftClip : walkClip;
+        Motion right = rightClip != null ? (Motion)rightClip : walkClip;
         FillBlendTree(ctrl, fwd, new[]
         {
-            Child(walkClip, -1, 0, 1f),
+            Child(left, -1, 0, 1f),
             Child(walkClip, 0, 1, 1f),
-            Child(walkClip, 1, 0, 1f),
+            Child(right, 1, 0, 1f),
         });
 
-        // RunBackward blend tree: (1,0) (0,-1) (-1,0)
-        // Geri yürüme yok; Walk'u ters oynatıyoruz (Time Scale = -1).
+        // RunBackward blend tree: geri-sağ = geri + sağa, geri-sol = geri + sola.
+        // Geri yürüme animasyonu yoksa Walk'u ters oynatıyoruz (Time Scale = -1).
+        Motion backMotion = backClip != null ? (Motion)backClip : walkClip;
+        float backScale = backClip != null ? 1f : -1f;
         FillBlendTree(ctrl, back, new[]
         {
-            Child(walkClip, 1, 0, -1f),
-            Child(walkClip, 0, -1, -1f),
-            Child(walkClip, -1, 0, -1f),
+            Child(right, 1, 0, rightClip != null ? 1f : -1f),
+            Child(backMotion, 0, -1, backScale),
+            Child(left, -1, 0, leftClip != null ? 1f : -1f),
         });
+
+        Debug.Log("[Hafta 9] Sola: " + (leftClip != null ? "StrafeLeft" : "Walk (yedek)") +
+                  ", Sağa: " + (rightClip != null ? "StrafeRight" : "Walk (yedek)") +
+                  ", Geri: " + (backClip != null ? "WalkBack" : "Walk ters (yedek)"));
 
         // Geçişleri PDF'teki gibi sıfırdan kur (Solo/Mute/Exit Time sorunları gitsin)
         ClearTransitions(idle);
@@ -310,6 +328,25 @@ public static class ZombiOdevKurulum
         c.keepOriginalPositionY = true;
         imp.clipAnimations = new[] { c };
         imp.SaveAndReimport();
+    }
+
+    static AnimationClip PrepareOptionalClip(string path, string clipName)
+    {
+        ModelImporter imp = AssetImporter.GetAtPath(path) as ModelImporter;
+        if (imp == null) return null; // dosya yok, sorun değil
+
+        imp.sourceAvatar = null;
+        imp.animationType = ModelImporterAnimationType.Human;
+        imp.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+        imp.SaveAndReimport();
+        SetSingleLoopingClip(imp, clipName);
+
+        AnimationClip clip = LoadClip(path, clipName);
+        if (clip == null)
+        {
+            Debug.LogWarning("[Hafta 9] " + path + " bulundu ama animasyonu okunamadı.");
+        }
+        return clip;
     }
 
     static AnimationClip LoadClip(string path, string name)
