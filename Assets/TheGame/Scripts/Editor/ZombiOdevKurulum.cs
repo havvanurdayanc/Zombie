@@ -28,6 +28,8 @@ public static class ZombiOdevKurulum
     const string ZombieControllerPath = "Assets/TheGame/Resources/ZombieAnimatorController.controller";
     const string EnemyPrefabPath = "Assets/TheGame/Prefabs/Enemy.prefab";
 
+    const string GameOverPath = "Assets/TheGame/Gui/GameOverScreen.png";
+
     const int RagdollLayer = 8;
     const int CharacterLayer = 9;
 
@@ -398,6 +400,99 @@ public static class ZombiOdevKurulum
         return AssetDatabase.LoadAllAssetsAtPath(path)
             .OfType<AnimationClip>()
             .FirstOrDefault(c => c.name == name);
+    }
+
+    // =====================================================================
+    // HAFTA 11: Düşmanın Hasar Vermesi
+    // =====================================================================
+    [MenuItem("Zombi Odev/4 - Hafta 11 Saldiri ve Game Over Kur")]
+    public static void Hafta11()
+    {
+        try
+        {
+            // --- 1) GameOverScreen: Texture Type = "GUI (Editor \ Legacy)" ---
+            TextureImporter ti = AssetImporter.GetAtPath(GameOverPath) as TextureImporter;
+            if (ti == null)
+            {
+                Debug.LogError("[Hafta 11] Game Over resmi bulunamadı: " + GameOverPath);
+                return;
+            }
+            ti.textureType = TextureImporterType.GUI;
+            ti.alphaIsTransparency = true;
+            ti.mipmapEnabled = false;
+            ti.npotScale = TextureImporterNPOTScale.None;
+            ti.SaveAndReimport();
+            Texture2D gameOver = AssetDatabase.LoadAssetAtPath<Texture2D>(GameOverPath);
+            Debug.Log("[Hafta 11] GameOverScreen: Texture Type = GUI (Editor \\ Legacy).");
+
+            // --- 2) Enemy prefab'ına "EnemyAttack" child objesi ---
+            GameObject root = PrefabUtility.LoadPrefabContents(EnemyPrefabPath);
+            try
+            {
+                Transform existing = root.transform.Find("EnemyAttack");
+                GameObject atk = existing != null ? existing.gameObject : new GameObject("EnemyAttack");
+                atk.transform.SetParent(root.transform, false);
+
+                // PDF: Transform > Reset
+                atk.transform.localPosition = Vector3.zero;
+                atk.transform.localRotation = Quaternion.identity;
+                atk.transform.localScale = Vector3.one;
+
+                // PDF: Sphere Collider, göbek hizasında, Radius 0.78, Is Trigger
+                SphereCollider sc = atk.GetComponent<SphereCollider>();
+                if (sc == null) sc = atk.AddComponent<SphereCollider>();
+                sc.isTrigger = true;
+                sc.radius = 0.78f;
+                sc.center = new Vector3(0f, 1f, 0f);
+
+                // PDF: Layer = Ignore Raycast (mermi bu küreye çarpmasın)
+                atk.layer = 2;
+
+                if (atk.GetComponent<EnemyAttack>() == null) atk.AddComponent<EnemyAttack>();
+
+                PrefabUtility.SaveAsPrefabAsset(root, EnemyPrefabPath);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+            Debug.Log("[Hafta 11] Enemy prefab'ına EnemyAttack objesi eklendi (Sphere Collider, Radius 0.78, Is Trigger, Ignore Raycast).");
+
+            // --- 3) Sahneye "CombatGui" objesi ---
+            GameObject player = GameObject.FindGameObjectWithTag("Player");
+            if (player == null)
+            {
+                Debug.LogError("[Hafta 11] Sahnede 'Player' tag'li obje yok. SampleScene açık mı?");
+                return;
+            }
+            if (player.GetComponent<Health>() == null)
+            {
+                player.AddComponent<Health>();
+            }
+
+            GameObject cgObj = GameObject.Find("CombatGui");
+            if (cgObj == null)
+            {
+                cgObj = new GameObject("CombatGui");
+                SceneManager.MoveGameObjectToScene(cgObj, player.scene);
+            }
+            CombatGui cg = cgObj.GetComponent<CombatGui>();
+            if (cg == null) cg = cgObj.AddComponent<CombatGui>();
+            SerializedObject so = new SerializedObject(cg);
+            so.FindProperty("_gameOverImage").objectReferenceValue = gameOver;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            Debug.Log("[Hafta 11] Sahneye CombatGui objesi eklendi, Game Over Image bağlandı.");
+
+            EditorSceneManager.MarkSceneDirty(player.scene);
+            EditorSceneManager.SaveScene(player.scene);
+            AssetDatabase.SaveAssets();
+
+            Debug.Log("<b>[Hafta 11] TAMAM.</b> Play'e bas: sol üstte can yazmalı, zombi yanına gelince her saniye 5 can gitmeli, ölünce GAME OVER çıkmalı.");
+        }
+        catch (Exception e)
+        {
+            Debug.LogError("[Hafta 11] Hata: " + e);
+        }
     }
 
     // =====================================================================

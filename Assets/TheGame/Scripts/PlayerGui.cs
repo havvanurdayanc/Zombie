@@ -22,9 +22,14 @@ public class PlayerGui : MonoBehaviour
     RifleWeapon _rifle;
     bool _onTarget = false;
 
+    // Bölüm 11: oyuncunun canını ekranda göstermek için
+    Health _playerHealth;
+    GUIStyle _healthStyle;
+
     void Start()
     {
         _rifle = GetComponent<RifleWeapon>();
+        _playerHealth = GetComponent<Health>();
     }
 
     void Update()
@@ -35,7 +40,24 @@ public class PlayerGui : MonoBehaviour
 
     void OnGUI()
     {
-        if (crosshairImage != null)
+        // Bölüm 11: sol üstte can ("Health: 94 / 100").
+        // _playerHealth yazınca ToString() otomatik çağrılır.
+        if (_playerHealth != null)
+        {
+            if (_healthStyle == null)
+            {
+                _healthStyle = new GUIStyle(GUI.skin.label);
+                _healthStyle.fontSize = 22;
+                _healthStyle.fontStyle = FontStyle.Bold;
+                _healthStyle.normal.textColor = Color.white;
+            }
+            GUI.Label(new Rect(10, 10, 300, 40), "Health: " + _playerHealth, _healthStyle);
+        }
+
+        // Ölünce nişangahı gösterme (zaten ateş edemiyoruz)
+        bool dead = _playerHealth != null && _playerHealth.IsDead;
+
+        if (crosshairImage != null && !dead)
         {
             float size = crosshairSize;
 
