@@ -807,6 +807,51 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &757358124
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 757358126}
+  - component: {fileID: 757358125}
+  m_Layer: 0
+  m_Name: CombatGui
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &757358125
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 757358124}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f31877981aef57a449d185d17a6e2b59, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CombatGui
+  _gameOverImage: {fileID: 2800000, guid: f1f94581e13546542b5b48730b50b8c8, type: 3}
+--- !u!4 &757358126
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 757358124}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &760206757
 GameObject:
   m_ObjectHideFlags: 0
@@ -1803,7 +1848,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c142484ff19862147a54d6f1e100035b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LookY
-  _sensitivity: 5
+  _mouseSensitivity: 2
+  _minAngle: -40
+  _maxAngle: 60
 --- !u!95 &1661346381 stripped
 Animator:
   m_CorrespondingSourceObject: {fileID: 5866666021909216657, guid: c3f5a795786bf3949aae55926f4e46e2, type: 3}
@@ -1882,7 +1929,7 @@ Transform:
   m_GameObject: {fileID: 1710972771}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 1, z: 0}
+  m_LocalPosition: {x: 1, y: 1, z: 1}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 1
   m_Children:
@@ -1903,7 +1950,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3d31c9deb9f4bb74b87ecbd53523ea4f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LookX
-  _sensitivity: 5
+  _mouseSensitivity: 2
 --- !u!114 &1710972780
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1919,6 +1966,7 @@ MonoBehaviour:
   crosshairImage: {fileID: 2800000, guid: e33386dc673be7843a17ae89fc516c6c, type: 3}
   crosshairSize: 32
   crosshairColor: {r: 1, g: 1, b: 1, a: 1}
+  targetColor: {r: 1, g: 0, b: 0, a: 1}
 --- !u!114 &1710972781
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2763,7 +2811,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c142484ff19862147a54d6f1e100035b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LookY
-  _sensitivity: 5
+  _mouseSensitivity: 2
+  _minAngle: -40
+  _maxAngle: 60
 --- !u!144 &2121145629
 CharacterJoint:
   m_ObjectHideFlags: 0
@@ -2931,3 +2981,4 @@ SceneRoots:
   - {fileID: 8969424428922604056}
   - {fileID: 441602640}
   - {fileID: 549421684}
+  - {fileID: 757358126}
