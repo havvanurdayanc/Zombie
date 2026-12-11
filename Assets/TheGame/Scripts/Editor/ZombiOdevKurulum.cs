@@ -921,6 +921,176 @@ public static class ZombiOdevKurulum
     static void SetKeyword(Material m, string k, bool on) { if (on) m.EnableKeyword(k); else m.DisableKeyword(k); }
 
     // =====================================================================
+    // EKSTRA: Oyuncuyu, helikopteri ve zombileri arazinin ortasına taşı
+    // =====================================================================
+    [MenuItem("Zombi Odev/7 - Oyuncuyu ve Helikopteri Ortaya Al")]
+    public static void OrtayaAl()
+    {
+        try
+        {
+            GameObject player = GameObject.FindGameObjectWithTag("Player");
+            Terrain terrain = Terrain.activeTerrain;
+            if (player == null || terrain == null)
+            {
+                Debug.LogError("[Ortala] Sahnede Player ya da Terrain bulunamadı.");
+                return;
+            }
+
+            TerrainData td = terrain.terrainData;
+            Vector3 tPos = terrain.transform.position;
+            Vector3 size = td.size;
+            Vector3 center = tPos + new Vector3(size.x * 0.5f, 0f, size.z * 0.5f);
+            Physics.SyncTransforms();
+
+            // Arazinin ortasına yakın, düz, ağaçsız ve engelsiz bir yer ara.
+            // Oyuncunun 30 m önünde de helikopter için düz bir yer olmalı.
+            float step = Mathf.Max(5f, size.x / 60f);
+            float radius = Mathf.Min(size.x, size.z) * 0.35f;
+            float lowest = float.MaxValue, highest = float.MinValue;
+            for (float x = -radius; x <= radius; x += step)
+                for (float z = -radius; z <= radius; z += step)
+                {
+                    float h = terrain.SampleHeight(center + new Vector3(x, 0, z));
+                    lowest = Mathf.Min(lowest, h);
+                    highest = Mathf.Max(highest, h);
+                }
+            // En alçak yerler (kıyı / su) seçilmesin
+            float minHeight = lowest + (highest - lowest) * 0.1f;
+
+            bool found = false;
+            float bestScore = float.MaxValue;
+            Vector3 bestPlayer = center, bestDir = Vector3.forward;
+            Vector3[] dirs = { Vector3.forward, Vector3.right, Vector3.back, Vector3.left,
+                               new Vector3(1,0,1).normalized, new Vector3(-1,0,1).normalized,
+                               new Vector3(1,0,-1).normalized, new Vector3(-1,0,-1).normalized };
+
+            for (float x = -radius; x <= radius; x += step)
+            {
+                for (float z = -radius; z <= radius; z += step)
+                {
+                    Vector3 p = center + new Vector3(x, 0, z);
+                    if (!IsGoodSpot(terrain, p, minHeight, 4f)) continue;
+
+                    foreach (Vector3 d in dirs)
+                    {
+                        Vector3 hp = p + d * 30f;
+                        if (!IsGoodSpot(terrain, hp, minHeight, 9f)) continue;
+                        if (!IsGoodSpot(terrain, p + d * 15f, minHeight, 2f)) continue; // arada da yol olsun
+
+                        float score = new Vector2(x, z).magnitude;
+                        if (score < bestScore)
+                        {
+                            bestScore = score;
+                            bestPlayer = p;
+                            bestDir = d;
+                            found = true;
+                        }
+                        break;
+                    }
+                }
+            }
+
+            if (!found)
+            {
+                Debug.LogWarning("[Ortala] Ortada uygun düz bir yer bulunamadı, tam ortaya taşınıyor.");
+            }
+
+            // Oyuncu
+            bestPlayer.y = terrain.SampleHeight(bestPlayer) + tPos.y + 0.1f;
+            player.transform.position = bestPlayer;
+            player.transform.rotation = Quaternion.LookRotation(bestDir);
+            EditorUtility.SetDirty(player.transform);
+            Debug.Log("[Ortala] Oyuncu taşındı: " + bestPlayer);
+
+            // Helikopter (varsa): oyuncunun 30 m önü
+            GameObject heli = GameObject.Find("Helicopter");
+            if (heli != null)
+            {
+                Vector3 hp = bestPlayer + bestDir * 30f;
+                hp.y = terrain.SampleHeight(hp) + tPos.y;
+                // Body'nin tabanı Helicopter objesinin hizasında; yere otursun
+                heli.transform.position = hp;
+                bool lengthIsX = false;
+                Collider bodyCol = heli.transform.Find("Body/Helicopter Collider") != null
+                    ? heli.transform.Find("Body/Helicopter Collider").GetComponent<BoxCollider>() : null;
+                BoxCollider bc = bodyCol as BoxCollider;
+                if (bc != null) lengthIsX = bc.size.x > bc.size.z;
+                heli.transform.rotation = Quaternion.LookRotation(lengthIsX ? bestDir : Vector3.Cross(Vector3.up, bestDir));
+                EditorUtility.SetDirty(heli.transform);
+                Debug.Log("[Ortala] Helikopter taşındı: " + hp);
+            }
+
+            // Sahnedeki baştan duran zombiler: oyuncunun etrafına, 25 m uzağa
+            EnemyMovement[] enemies = UnityEngine.Object.FindObjectsByType<EnemyMovement>(FindObjectsSortMode.None);
+            for (int i = 0; i < enemies.Length; i++)
+            {
+                float ang = (i + 1) * 360f / (enemies.Length + 1) + 180f;
+                Vector3 dir = Quaternion.Euler(0, ang, 0) * bestDir;
+                Vector3 ep = bestPlayer + dir * 25f;
+                ep.y = terrain.SampleHeight(ep) + tPos.y;
+                Undo.RecordObject(enemies[i].transform, "Zombi taşı");
+                enemies[i].transform.position = ep;
+                EditorUtility.SetDirty(enemies[i].transform);
+            }
+            Debug.Log("[Ortala] " + enemies.Length + " zombi oyuncunun çevresine taşındı.");
+
+            EditorSceneManager.MarkSceneDirty(player.scene);
+            EditorSceneManager.SaveScene(player.scene);
+            Selection.activeGameObject = player;
+            if (SceneView.lastActiveSceneView != null) SceneView.lastActiveSceneView.FrameSelected();
+
+            Debug.Log("<b>[Ortala] TAMAM.</b> Yeri beğenmezsen Scene penceresinde Capsule ve Helicopter'ı elle taşıyabilirsin.");
+        }
+        catch (Exception e)
+        {
+            Debug.LogError("[Ortala] Hata: " + e);
+        }
+    }
+
+    // Düz mü, çok alçakta mı (su/kıyı), yakınında ağaç ya da başka bir obje var mı?
+    static bool IsGoodSpot(Terrain terrain, Vector3 p, float minHeight, float clearRadius)
+    {
+        TerrainData td = terrain.terrainData;
+        Vector3 tPos = terrain.transform.position;
+        float nx = (p.x - tPos.x) / td.size.x;
+        float nz = (p.z - tPos.z) / td.size.z;
+        if (nx < 0.05f || nx > 0.95f || nz < 0.05f || nz > 0.95f) return false;
+
+        float h = terrain.SampleHeight(p);
+        if (h < minHeight) return false;
+        if (td.GetSteepness(nx, nz) > 12f) return false;
+
+        // Etrafı da düz olsun (helikopter eğik durmasın)
+        float r = clearRadius;
+        if (Mathf.Abs(terrain.SampleHeight(p + new Vector3(r, 0, 0)) - h) > 1.5f) return false;
+        if (Mathf.Abs(terrain.SampleHeight(p + new Vector3(-r, 0, 0)) - h) > 1.5f) return false;
+        if (Mathf.Abs(terrain.SampleHeight(p + new Vector3(0, 0, r)) - h) > 1.5f) return false;
+        if (Mathf.Abs(terrain.SampleHeight(p + new Vector3(0, 0, -r)) - h) > 1.5f) return false;
+
+        // Ağaç var mı
+        float r2 = (clearRadius + 2f) * (clearRadius + 2f);
+        foreach (TreeInstance tree in td.treeInstances)
+        {
+            Vector3 tp = Vector3.Scale(tree.position, td.size) + tPos;
+            float dx = tp.x - p.x, dz = tp.z - p.z;
+            if (dx * dx + dz * dz < r2) return false;
+        }
+
+        // Kaya / bina gibi collider'lı başka obje var mı (arazi, oyuncu, zombi, helikopter hariç)
+        Vector3 c = new Vector3(p.x, h + tPos.y + 1.5f, p.z);
+        foreach (Collider col in Physics.OverlapSphere(c, clearRadius, ~0, QueryTriggerInteraction.Ignore))
+        {
+            if (col is TerrainCollider) continue;
+            Transform root = col.transform.root;
+            if (root.CompareTag("Player")) continue;
+            if (root.GetComponent<EnemyMovement>() != null) continue;
+            if (root.name == "Helicopter") continue;
+            return false;
+        }
+        return true;
+    }
+
+    // =====================================================================
     // EKSTRA: Askerin (Swat) kıyafet texture'ları
     // PDF: "Player isimli kaplamayı (texture) materyale sürükleyin" adımı.
     // Mixamo modelinde resimler FBX'in içine gömülü; onları dışarı çıkarıp

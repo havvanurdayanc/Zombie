@@ -9,6 +9,12 @@ public class RifleWeapon : MonoBehaviour
     [SerializeField]
     float _range = 100f;
 
+    // Nişan alma yardımı: mermi ışını bu kalınlıkta (metre) bir "boru" gibi düşünülür.
+    // Nişangah zombiye tam değmese de bu kadar yakından geçiyorsa isabet sayılır.
+    // 0 yaparsan yardım kapanır (PDF'teki gibi ince ışın).
+    [SerializeField]
+    float _aimAssistRadius = 0.6f;
+
     Camera _fpsCamera;
 
     // PlayerGui, isabet olunca nişangahı kısa süre büyütmek için bunu okuyor
@@ -65,21 +71,61 @@ public class RifleWeapon : MonoBehaviour
         result = new RaycastHit();
         if (_fpsCamera == null) return false;
 
-        RaycastHit[] hits = Physics.RaycastAll(_fpsCamera.transform.position, _fpsCamera.transform.forward, _range);
-        System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+        Vector3 origin = _fpsCamera.transform.position;
+        Vector3 dir = _fpsCamera.transform.forward;
 
+        // 1) İnce ışın (PDF'teki gibi): kendi bedenimizi atlayıp ilk çarptığımız şey
+        bool hasSolid = false;
+        RaycastHit solid = new RaycastHit();
+        RaycastHit[] hits = Physics.RaycastAll(origin, dir, _range);
+        System.Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
         foreach (RaycastHit hit in hits)
         {
             // Oyuncunun kendisi veya child objeleri -> atla
-            if (hit.transform.IsChildOf(transform))
-            {
-                continue;
-            }
+            if (hit.transform.IsChildOf(transform)) continue;
+            solid = hit;
+            hasSolid = true;
+            break;
+        }
 
-            // İlk çarptığımız şey (mermi duvarın arkasına geçmesin)
-            result = hit;
+        // Tam isabet bir zombiyse bitti
+        if (hasSolid && IsLivingEnemy(solid.collider))
+        {
+            result = solid;
+            return true;
+        }
+
+        // 2) Nişan alma yardımı: kalın ışın ile yakından geçtiğimiz zombiyi bul.
+        //    Ama duvarın/arazinin arkasındaki zombiyi vurmasın diye
+        //    ince ışının çarptığı yerden daha uzaktakileri saymıyoruz.
+        if (_aimAssistRadius > 0.0f)
+        {
+            RaycastHit[] fat = Physics.SphereCastAll(origin, _aimAssistRadius, dir, _range);
+            System.Array.Sort(fat, (a, b) => a.distance.CompareTo(b.distance));
+            foreach (RaycastHit hit in fat)
+            {
+                if (hit.transform.IsChildOf(transform)) continue;
+                if (hasSolid && hit.distance > solid.distance + 0.5f) break;
+                if (IsLivingEnemy(hit.collider))
+                {
+                    result = hit;
+                    return true;
+                }
+            }
+        }
+
+        // Zombi yok; ilk çarptığımız şeyi döndür (mermi duvara çarptı)
+        if (hasSolid)
+        {
+            result = solid;
             return true;
         }
         return false;
+    }
+
+    bool IsLivingEnemy(Collider c)
+    {
+        Health h = c.GetComponentInParent<Health>();
+        return h != null && !h.IsDead && h.tag != "Player";
     }
 }
