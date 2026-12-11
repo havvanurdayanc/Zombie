@@ -29,13 +29,27 @@ public class EnemySpawnManager : MonoBehaviour
     [SerializeField]
     GameObject _enemyToSpawn;
 
-    // İki spawn arasındaki süre (saniye)
+    // İki spawn arasındaki süre (saniye) - zorluk en yüksekken
     [SerializeField]
     float _spawnDelay = 1.0f;
 
-    // Aynı anda en fazla kaç zombi olabilir
+    // Aynı anda en fazla kaç zombi olabilir - zorluk en yüksekken
     [SerializeField]
     int _enemyLimit = 30;
+
+    // Ekstra: zorluk yavaş yavaş artsın, oyuncu baştan sıkışmasın.
+    // Oyun başında bu değerlerle başlar, _rampDuration saniyede
+    // yukarıdaki _spawnDelay ve _enemyLimit değerlerine ulaşır.
+    [SerializeField]
+    float _startSpawnDelay = 4.0f;
+
+    [SerializeField]
+    int _startEnemyLimit = 5;
+
+    [SerializeField]
+    float _rampDuration = 180.0f;
+
+    float _startTime = 0.0f;
 
     float _nextSpawnTime = -1.0f;
 
@@ -53,6 +67,14 @@ public class EnemySpawnManager : MonoBehaviour
         {
             _playerHealth = player.GetComponent<Health>();
         }
+        _startTime = Time.time;
+    }
+
+    // 0 = oyunun başı (kolay), 1 = _rampDuration saniye geçti (en zor)
+    float Difficulty()
+    {
+        if (_rampDuration <= 0.0f) return 1.0f;
+        return Mathf.Clamp01((Time.time - _startTime) / _rampDuration);
     }
 
     void Update()
@@ -63,7 +85,11 @@ public class EnemySpawnManager : MonoBehaviour
             return;
         }
 
-        if (Time.time >= _nextSpawnTime && _livingZombies < _enemyLimit && Camera.main != null)
+        float d = Difficulty();
+        int currentLimit = Mathf.RoundToInt(Mathf.Lerp(_startEnemyLimit, _enemyLimit, d));
+        float currentDelay = Mathf.Lerp(_startSpawnDelay, _spawnDelay, d);
+
+        if (Time.time >= _nextSpawnTime && _livingZombies < currentLimit && Camera.main != null)
         {
             // Viewport space: (0,0) sol alt, (1,1) sağ üst köşe.
             // X = 1.25 -> ekranın sağ kenarının biraz dışı (spawn olurken görmeyelim)
@@ -86,7 +112,7 @@ public class EnemySpawnManager : MonoBehaviour
                 Vector3 placeToSpawn = hit.point;
                 Quaternion directionToFace = Quaternion.identity;
                 Instantiate(_enemyToSpawn, placeToSpawn, directionToFace);
-                _nextSpawnTime = Time.time + _spawnDelay;
+                _nextSpawnTime = Time.time + currentDelay;
                 ++_livingZombies;
             }
         }
