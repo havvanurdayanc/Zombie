@@ -17,6 +17,9 @@ public class EnemyMovement : MonoBehaviour
     // EnemyAnimation, yürüme animasyonunun hızını buna göre ayarlıyor
     public float MoveSpeed { get { return _moveSpeed; } }
 
+    // EnemyAnimation: zombi duruyorsa yürüme animasyonunu durdursun diye
+    public bool IsWalking { get { return !Helicopter.PlayerIsSafe; } }
+
     void Start()
     {
         GameObject playerGameObject = GameObject.FindGameObjectWithTag("Player");
@@ -30,6 +33,13 @@ public class EnemyMovement : MonoBehaviour
         direction.Normalize();
 
         Vector3 velocity = direction * _moveSpeed;
+
+        // Ekstra: oyuncu helikopterin yanındaki güvenli bölgedeyse zombi yerinde dursun
+        // (sadece yerçekimi çalışsın, oyuncuya doğru yürümesin)
+        if (Helicopter.PlayerIsSafe)
+        {
+            velocity = Vector3.zero;
+        }
 
         if (!_controller.isGrounded)
         {

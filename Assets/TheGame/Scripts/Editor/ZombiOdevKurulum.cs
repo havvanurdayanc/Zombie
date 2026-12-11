@@ -754,6 +754,9 @@ public static class ZombiOdevKurulum
             // Kapı tarafı oyuncuya baksın
             heli.transform.rotation = Quaternion.LookRotation(lengthIsX ? fwd : Vector3.Cross(Vector3.up, fwd));
 
+            // Ekstra: iniş alanı (ağaçları temizle, "H" pisti, ışık sütunu)
+            PrepareLandingZone(heli);
+
             EditorSceneManager.MarkSceneDirty(player.scene);
             EditorSceneManager.SaveScene(player.scene);
             AssetDatabase.SaveAssets();
@@ -766,6 +769,147 @@ public static class ZombiOdevKurulum
         {
             Debug.LogError("[Hafta 13] Hata: " + e);
         }
+    }
+
+    // Helikopterin ineceği yeri belli eder:
+    //  - 16 m içindeki ağaçları kaldırır (helikopter ağaçların arasına inmesin)
+    //  - yere sarı "H" iniş pisti koyar
+    //  - iniş başlayınca yanan turuncu ışık sütunu ekler (Helicopter scripti yakar)
+    static void PrepareLandingZone(GameObject heli)
+    {
+        // 1) Ağaçları temizle
+        Terrain terrain = Terrain.activeTerrain;
+        if (terrain != null)
+        {
+            TerrainData td = terrain.terrainData;
+            Vector3 tPos = terrain.transform.position;
+            Vector3 c = heli.transform.position;
+            float r2 = 16f * 16f;
+            TreeInstance[] trees = td.treeInstances;
+            System.Collections.Generic.List<TreeInstance> keep = new System.Collections.Generic.List<TreeInstance>(trees.Length);
+            foreach (TreeInstance t in trees)
+            {
+                Vector3 tp = Vector3.Scale(t.position, td.size) + tPos;
+                float dx = tp.x - c.x, dz = tp.z - c.z;
+                if (dx * dx + dz * dz >= r2) keep.Add(t);
+            }
+            int removed = trees.Length - keep.Count;
+            if (removed > 0)
+            {
+                Undo.RecordObject(td, "İniş alanındaki ağaçları kaldır");
+                td.treeInstances = keep.ToArray();
+                terrain.Flush();
+                TerrainCollider tc = terrain.GetComponent<TerrainCollider>();
+                if (tc != null) tc.terrainData = td;
+                EditorUtility.SetDirty(td);
+            }
+            Debug.Log("[İniş alanı] Helikopterin çevresinden " + removed + " ağaç kaldırıldı.");
+        }
+
+        if (!AssetDatabase.IsValidFolder(HeliAnimDir))
+        {
+            AssetDatabase.CreateFolder("Assets/TheGame/Models", "Helicopter");
+        }
+
+        // Eski pist/ışık varsa sil (menü tekrar çalışırsa çift olmasın)
+        foreach (string n in new[] { "Helipad", "Beacon" })
+        {
+            Transform old = heli.transform.Find(n);
+            if (old != null) UnityEngine.Object.DestroyImmediate(old.gameObject);
+        }
+
+        // 2) "H" iniş pisti
+        string padTexPath = HeliAnimDir + "/Helipad.png";
+        TextureImporter ti = AssetImporter.GetAtPath(padTexPath) as TextureImporter;
+        if (ti != null)
+        {
+            ti.alphaIsTransparency = true;
+            ti.wrapMode = TextureWrapMode.Clamp;
+            ti.SaveAndReimport();
+        }
+        Texture2D padTex = AssetDatabase.LoadAssetAtPath<Texture2D>(padTexPath);
+        Material padMat = MakeUnlitMaterial(HeliAnimDir + "/Helipad.mat", padTex, Color.white, false, true);
+
+        GameObject pad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        pad.name = "Helipad";
+        UnityEngine.Object.DestroyImmediate(pad.GetComponent<Collider>());
+        pad.transform.SetParent(heli.transform, false);
+        pad.transform.localPosition = new Vector3(0f, 0.15f, 0f);
+        pad.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+        pad.transform.localScale = new Vector3(14f, 14f, 1f);
+        Renderer pr = pad.GetComponent<Renderer>();
+        pr.sharedMaterial = padMat;
+        pr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        pad.layer = 2;
+
+        // 3) Işık sütunu (80 m boyunda, yarı saydam turuncu)
+        Material beamMat = MakeUnlitMaterial(HeliAnimDir + "/Beacon.mat", null, new Color(1f, 0.55f, 0f, 0.35f), true, false);
+        GameObject beam = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        beam.name = "Beacon";
+        UnityEngine.Object.DestroyImmediate(beam.GetComponent<Collider>());
+        beam.transform.SetParent(heli.transform, false);
+        beam.transform.localPosition = new Vector3(0f, 40f, 0f);
+        beam.transform.localScale = new Vector3(1.2f, 40f, 1.2f);
+        Renderer br = beam.GetComponent<Renderer>();
+        br.sharedMaterial = beamMat;
+        br.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        beam.layer = 2;
+
+        Helicopter h = heli.GetComponent<Helicopter>();
+        if (h != null)
+        {
+            SerializedObject so = new SerializedObject(h);
+            SerializedProperty bp = so.FindProperty("_beacon");
+            if (bp != null) bp.objectReferenceValue = beam;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        AssetDatabase.SaveAssets();
+        Debug.Log("[İniş alanı] 'H' iniş pisti ve ışık sütunu eklendi.");
+    }
+
+    static Material MakeUnlitMaterial(string path, Texture tex, Color color, bool transparent, bool alphaClip)
+    {
+        Shader sh = Shader.Find("Universal Render Pipeline/Unlit");
+        Material m = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (m == null)
+        {
+            m = new Material(sh);
+            AssetDatabase.CreateAsset(m, path);
+        }
+        else if (sh != null)
+        {
+            m.shader = sh;
+        }
+
+        m.SetTexture("_BaseMap", tex);
+        m.SetColor("_BaseColor", color);
+        m.SetFloat("_Surface", transparent ? 1f : 0f);
+        m.SetFloat("_Blend", 0f);
+        m.SetFloat("_AlphaClip", alphaClip ? 1f : 0f);
+        m.SetFloat("_Cutoff", 0.5f);
+        m.SetFloat("_Cull", 0f); // iki taraflı
+
+        if (!TryUrpSetKeywords(m))
+        {
+            if (transparent)
+            {
+                m.SetOverrideTag("RenderType", "Transparent");
+                m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                m.SetFloat("_ZWrite", 0f);
+                m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+                m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            }
+            else
+            {
+                m.SetOverrideTag("RenderType", alphaClip ? "TransparentCutout" : "Opaque");
+                m.renderQueue = alphaClip ? (int)UnityEngine.Rendering.RenderQueue.AlphaTest : -1;
+                SetKeyword(m, "_ALPHATEST_ON", alphaClip);
+            }
+        }
+        EditorUtility.SetDirty(m);
+        return m;
     }
 
     static Vector3 GroundPoint(Vector3 around)
@@ -1017,6 +1161,7 @@ public static class ZombiOdevKurulum
                 if (bc != null) lengthIsX = bc.size.x > bc.size.z;
                 heli.transform.rotation = Quaternion.LookRotation(lengthIsX ? bestDir : Vector3.Cross(Vector3.up, bestDir));
                 EditorUtility.SetDirty(heli.transform);
+                PrepareLandingZone(heli);
                 Debug.Log("[Ortala] Helikopter taşındı: " + hp);
             }
 

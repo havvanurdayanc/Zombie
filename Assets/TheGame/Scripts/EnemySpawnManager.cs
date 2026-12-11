@@ -86,6 +86,12 @@ public class EnemySpawnManager : MonoBehaviour
             return;
         }
 
+        // Ekstra: oyuncu helikopterin yanındaysa (güvenli bölge) yeni zombi gelmesin
+        if (Helicopter.PlayerIsSafe)
+        {
+            return;
+        }
+
         // Ekstra: oyuncu öldüyse (Game Over) yeni zombi gelmesin
         if (_playerHealth != null && _playerHealth.IsDead)
         {

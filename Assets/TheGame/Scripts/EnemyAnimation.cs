@@ -70,5 +70,17 @@ public class EnemyAnimation : MonoBehaviour
             float stride = _walkAnimationMetersPerSecond * transform.lossyScale.y;
             _animator.speed = movement.MoveSpeed / stride;
         }
+        _walkSpeed = _animator.speed;
+        _movement = movement;
+    }
+
+    float _walkSpeed = 1.0f;
+    EnemyMovement _movement;
+
+    void Update()
+    {
+        // Zombi duruyorsa (oyuncu güvenli bölgede) yürüme animasyonunu dondur
+        if (_animator == null || _movement == null) return;
+        _animator.speed = _movement.IsWalking ? _walkSpeed : 0.0f;
     }
 }

@@ -26,6 +26,26 @@ public class Helicopter : MonoBehaviour
     [SerializeField]
     float _rotorSpeed = 900.0f; // derece / saniye
 
+    // Ekstra: iniş başlayınca yanan ışık sütunu (ağaçların üstünden görünsün)
+    [SerializeField]
+    GameObject _beacon;
+
+    // Ekstra: güvenli bölge. Helikopter inerken/indikten sonra oyuncu bu kadar
+    // metre yakınındaysa zombiler gelmez ve saldırmaz.
+    [SerializeField]
+    float _safeRadius = 20.0f;
+
+    static bool _playerIsSafe = false;
+    public static bool PlayerIsSafe { get { return _playerIsSafe; } }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetState()
+    {
+        _playerIsSafe = false;
+    }
+
+    Transform _player;
+
     Animation _anim;        // Helicopter objesindeki: "Landing"
     Animation _modelAnim;   // 3D modeldeki (varsa): "Flying", "Landed"
 
@@ -44,6 +64,11 @@ public class Helicopter : MonoBehaviour
 
     void Start()
     {
+        _playerIsSafe = false;
+        GameObject p = GameObject.FindGameObjectWithTag("Player");
+        if (p != null) _player = p.transform;
+        if (_beacon != null) _beacon.SetActive(false);
+
         _anim = GetComponent<Animation>();
         foreach (Animation a in GetComponentsInChildren<Animation>())
         {
@@ -102,6 +127,22 @@ public class Helicopter : MonoBehaviour
 
     void Update()
     {
+        // Işık sütunu: iniş başlayınca yansın, oyun kazanılınca sönsün
+        if (_beacon != null)
+        {
+            bool on = _landingStarted && !GameManager.HasPlayerWon;
+            if (_beacon.activeSelf != on) _beacon.SetActive(on);
+        }
+
+        // Güvenli bölge (yatay mesafe; helikopter havadayken de iniş yerine bakıyoruz)
+        _playerIsSafe = false;
+        if (_landingStarted && _player != null)
+        {
+            Vector3 d = _player.position - transform.position;
+            d.y = 0.0f;
+            _playerIsSafe = d.magnitude < _safeRadius;
+        }
+
         // Model kendi pervane animasyonunu getirmiyorsa pervaneyi kodla döndür
         bool hasFlyingClip = _modelAnim != null && _modelAnim["Flying"] != null;
         if (!hasFlyingClip && _rotor != null)
