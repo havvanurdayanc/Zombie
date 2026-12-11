@@ -21,6 +21,8 @@ public class EnemyAttack : MonoBehaviour
     {
         // Ekstra: oyunu kazandıktan sonra zombiler artık hasar vermesin
         if (GameManager.HasPlayerWon) return;
+        // Ekstra: helikopterin yanındaki güvenli bölgede saldırı yok
+        if (Helicopter.PlayerIsSafe) return;
 
         // Saniyede 60 kez hasar vermesin diye Time.time ile bekletiyoruz
         if (other.tag == "Player" && Time.time >= _nextTimeAttackIsAllowed)

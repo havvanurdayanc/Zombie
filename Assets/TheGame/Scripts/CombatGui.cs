@@ -94,5 +94,57 @@ public class CombatGui : MonoBehaviour
             text = "Helikopter: " + (s / 60) + ":" + (s % 60).ToString("00");
         }
         GUI.Label(new Rect(0, 10, Screen.width, 40), text, _bigStyle);
+
+        if (_helicopter.IsLanding || _helicopter.HasLanded)
+        {
+            DrawHelicopterMarker();
+        }
+    }
+
+    // Ekstra: helikopterin nerede olduğunu gösteren işaret ve mesafe.
+    // Ekrandaysa helikopterin üstünde, ekran dışındaysa kenarda ok olarak durur.
+    void DrawHelicopterMarker()
+    {
+        Camera cam = Camera.main;
+        if (cam == null) return;
+
+        Vector3 target = _helicopter.transform.position + Vector3.up * 2.0f;
+        float meters = 0.0f;
+        if (_playerHealth != null)
+        {
+            meters = Vector3.Distance(_playerHealth.transform.position, _helicopter.transform.position);
+        }
+
+        Vector3 sp = cam.WorldToScreenPoint(target);
+        bool behind = sp.z < 0.0f;
+        if (behind) sp = -sp; // arkadaysa yönü ters çevir
+
+        // GUI'de y aşağı doğru artar
+        float x = sp.x;
+        float y = Screen.height - sp.y;
+        float margin = 60.0f;
+        bool onScreen = !behind && x > margin && x < Screen.width - margin && y > margin && y < Screen.height - margin;
+
+        string arrow = "▼";
+        if (!onScreen)
+        {
+            // Ekranın kenarına sıkıştır ve okun yönünü seç
+            Vector2 c = new Vector2(Screen.width / 2.0f, Screen.height / 2.0f);
+            Vector2 d = new Vector2(x, y) - c;
+            if (d.sqrMagnitude < 0.01f) d = Vector2.up;
+            float sx = (Screen.width / 2.0f - margin) / Mathf.Max(0.001f, Mathf.Abs(d.x));
+            float sy = (Screen.height / 2.0f - margin) / Mathf.Max(0.001f, Mathf.Abs(d.y));
+            d *= Mathf.Min(sx, sy);
+            x = c.x + d.x;
+            y = c.y + d.y;
+            if (Mathf.Abs(d.x) > Mathf.Abs(d.y)) arrow = d.x > 0 ? "►" : "◄";
+            else arrow = d.y > 0 ? "▼" : "▲";
+        }
+
+        Color old = GUI.color;
+        GUI.color = new Color(1.0f, 0.8f, 0.0f, 1.0f);
+        GUI.Label(new Rect(x - 150, y - 50, 300, 40), "HELİKOPTER " + Mathf.RoundToInt(meters) + " m", _bigStyle);
+        GUI.Label(new Rect(x - 150, y - 20, 300, 40), arrow, _bigStyle);
+        GUI.color = old;
     }
 }
