@@ -79,6 +79,13 @@ public class EnemySpawnManager : MonoBehaviour
 
     void Update()
     {
+        // Bölüm 13: oyunu kazandıysak spawn sistemini kapat
+        if (GameManager.HasPlayerWon)
+        {
+            Destroy(this);
+            return;
+        }
+
         // Ekstra: oyuncu öldüyse (Game Over) yeni zombi gelmesin
         if (_playerHealth != null && _playerHealth.IsDead)
         {

@@ -9,6 +9,8 @@ using UnityEngine;
 // Bölüm 12'de eklenenler:
 //  - Zombi ölünce EnemySpawnManager.OnEnemyDeath() (yaşayan zombi sayısı 1 azalır)
 //  - Ölü zombi kameranın görüş alanından çıkınca silinir (cesetler birikmesin)
+// Bölüm 13'te eklenenler:
+//  - Zombi ölünce oyuncunun PlayerStats'ındaki ZombiesKilled 1 artar
 public class Health : MonoBehaviour
 {
     [SerializeField]
@@ -33,10 +35,19 @@ public class Health : MonoBehaviour
 
     float _deathTime = 0.0f;
 
+    // Bölüm 13: öldürülen zombi sayısı için
+    PlayerStats _playerStats;
+
     void Start()
     {
         _renderer = GetComponentInChildren<Renderer>();
         _currentHealth = _maximumHealth;
+
+        GameObject player = GameObject.FindGameObjectWithTag("Player");
+        if (player != null)
+        {
+            _playerStats = player.GetComponent<PlayerStats>();
+        }
     }
 
     void Update()
@@ -102,6 +113,12 @@ public class Health : MonoBehaviour
         // 3) Zombi scriptleri: ölü zombi yürüyemez, saldıramaz (Bölüm 11: EnemyAttack)
         if (tag != "Player")
         {
+            // Bölüm 13: öldürülen zombi sayısını 1 artır
+            if (_playerStats != null)
+            {
+                _playerStats.ZombiesKilled++;
+            }
+
             // Bölüm 12: yaşayan zombi sayısını 1 azalt, yenisi spawn olabilsin
             EnemySpawnManager.OnEnemyDeath();
         }

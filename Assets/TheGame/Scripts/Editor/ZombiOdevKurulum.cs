@@ -29,6 +29,10 @@ public static class ZombiOdevKurulum
     const string EnemyPrefabPath = "Assets/TheGame/Prefabs/Enemy.prefab";
 
     const string GameOverPath = "Assets/TheGame/Gui/GameOverScreen.png";
+    const string WinPath = "Assets/TheGame/Gui/WinScreen.png";
+    const string HeliModelPath = "Assets/OH-1_Basic/FBX/OH-1_Ninja.fbx";
+    const string HeliMaterialsDir = "Assets/OH-1_Basic/Materials/metallic";
+    const string HeliAnimDir = "Assets/TheGame/Models/Helicopter";
 
     const int RagdollLayer = 8;
     const int CharacterLayer = 9;
@@ -547,6 +551,374 @@ public static class ZombiOdevKurulum
             Debug.LogError("[Hafta 12] Hata: " + e);
         }
     }
+
+    // =====================================================================
+    // HAFTA 13: Oyunu Kazanmak (helikopter)
+    // =====================================================================
+    [MenuItem("Zombi Odev/6 - Hafta 13 Helikopter ve Kazanma Kur")]
+    public static void Hafta13()
+    {
+        try
+        {
+            GameObject player = GameObject.FindGameObjectWithTag("Player");
+            if (player == null)
+            {
+                Debug.LogError("[Hafta 13] Sahnede 'Player' tag'li obje yok. SampleScene açık mı?");
+                return;
+            }
+
+            // --- 1) WinScreen: Texture Type = GUI (Editor \ Legacy) ---
+            TextureImporter ti = AssetImporter.GetAtPath(WinPath) as TextureImporter;
+            if (ti != null)
+            {
+                ti.textureType = TextureImporterType.GUI;
+                ti.alphaIsTransparency = true;
+                ti.mipmapEnabled = false;
+                ti.npotScale = TextureImporterNPOTScale.None;
+                ti.SaveAndReimport();
+            }
+            Texture2D win = AssetDatabase.LoadAssetAtPath<Texture2D>(WinPath);
+
+            // --- 2) PlayerStats -> Player ---
+            if (player.GetComponent<PlayerStats>() == null) player.AddComponent<PlayerStats>();
+            Debug.Log("[Hafta 13] Player'a PlayerStats eklendi.");
+
+            // --- 3) CombatGui -> Win Image ---
+            CombatGui cg = UnityEngine.Object.FindFirstObjectByType<CombatGui>();
+            if (cg == null)
+            {
+                Debug.LogError("[Hafta 13] Sahnede CombatGui yok. Önce 'Zombi Odev > 4' menüsünü çalıştır.");
+                return;
+            }
+            SerializedObject cgSo = new SerializedObject(cg);
+            cgSo.FindProperty("_winImage").objectReferenceValue = win;
+            cgSo.ApplyModifiedPropertiesWithoutUndo();
+            Debug.Log("[Hafta 13] CombatGui: Win Image = WinScreen.");
+
+            // --- 4) GameManager objesi (PDF'teki gibi) ---
+            if (GameObject.Find("GameManager") == null)
+            {
+                GameObject gm = new GameObject("GameManager");
+                SceneManager.MoveGameObjectToScene(gm, player.scene);
+                gm.AddComponent<GameManager>();
+            }
+
+            // --- 5) Helikopter modeli: Rig = Legacy, pervane animasyonları ---
+            ModelImporter mi = AssetImporter.GetAtPath(HeliModelPath) as ModelImporter;
+            if (mi == null)
+            {
+                Debug.LogError("[Hafta 13] Helikopter modeli bulunamadı: " + HeliModelPath);
+                return;
+            }
+            if (mi.animationType != ModelImporterAnimationType.Legacy)
+            {
+                // PDF çevirmen notu: Rig > Animation Type = Legacy
+                mi.animationType = ModelImporterAnimationType.Legacy;
+                mi.SaveAndReimport();
+            }
+            System.Collections.Generic.List<ModelImporterClipAnimation> clips = new System.Collections.Generic.List<ModelImporterClipAnimation>();
+            foreach (ModelImporterClipAnimation c in mi.defaultClipAnimations)
+            {
+                string take = (c.takeName ?? "") + " " + (c.name ?? "");
+                if (take.Contains("Main_Rotor"))
+                {
+                    c.name = "Flying";      // PDF'teki "Flying": pervane döner
+                    c.wrapMode = WrapMode.Loop;
+                    clips.Add(c);
+                }
+                else if (take.Contains("Tail_Rotor"))
+                {
+                    c.name = "TailRotor";
+                    c.wrapMode = WrapMode.Loop;
+                    clips.Add(c);
+                }
+            }
+            if (clips.Count > 0)
+            {
+                mi.clipAnimations = clips.ToArray();
+                mi.SaveAndReimport();
+            }
+            Debug.Log("[Hafta 13] Helikopter modeli: Rig = Legacy, " + clips.Count + " pervane animasyonu (Flying, TailRotor).");
+
+            // --- 6) Malzemeleri URP'ye çevir (yoksa pembe görünür) ---
+            int matCount = 0;
+            foreach (string guid in AssetDatabase.FindAssets("t:Material", new[] { HeliMaterialsDir }))
+            {
+                Material m = AssetDatabase.LoadAssetAtPath<Material>(AssetDatabase.GUIDToAssetPath(guid));
+                if (m != null && ConvertToUrpLit(m)) matCount++;
+            }
+            Debug.Log("[Hafta 13] Helikopter malzemeleri URP Lit'e çevrildi: " + matCount);
+
+            // --- 7) Sahnede helikopteri oluştur ---
+            GameObject old = GameObject.Find("Helicopter");
+            if (old != null) UnityEngine.Object.DestroyImmediate(old);
+
+            GameObject heli = new GameObject("Helicopter");
+            SceneManager.MoveGameObjectToScene(heli, player.scene);
+
+            // Oyuncunun 30 metre önünde, zeminde
+            Vector3 fwd = player.transform.forward; fwd.y = 0;
+            if (fwd.sqrMagnitude < 0.01f) fwd = Vector3.forward;
+            fwd.Normalize();
+            Vector3 groundPos = GroundPoint(player.transform.position + fwd * 30f);
+            heli.transform.position = groundPos;
+            heli.transform.rotation = Quaternion.identity;
+
+            // Body: iniş animasyonu bu objeyi yukarıdan aşağı indirecek
+            GameObject body = new GameObject("Body");
+            body.transform.SetParent(heli.transform, false);
+
+            GameObject modelAsset = AssetDatabase.LoadAssetAtPath<GameObject>(HeliModelPath);
+            GameObject model = (GameObject)PrefabUtility.InstantiatePrefab(modelAsset, player.scene);
+            model.transform.SetParent(body.transform, false);
+            model.transform.localPosition = Vector3.zero;
+
+            // Boyut: helikopter ~12 metre olsun (PDF: Scale Factor ayarı)
+            Bounds b = WorldBounds(model);
+            float len = Mathf.Max(b.size.x, b.size.z);
+            if (len > 0.01f && (len < 8f || len > 20f))
+            {
+                model.transform.localScale *= 12f / len;
+                b = WorldBounds(model);
+            }
+            // Tekerlekler yere değsin
+            model.transform.position += Vector3.up * (groundPos.y - b.min.y);
+            b = WorldBounds(model);
+
+            // Gövde ve kokpit sınırları
+            Bounds fb = RendererBoundsByName(model, "Fuselage", b);
+            Bounds cb = RendererBoundsByName(model, "Cockpit", fb);
+            bool lengthIsX = fb.size.x > fb.size.z;
+            Vector3 widthAxis = lengthIsX ? Vector3.forward : Vector3.right;
+            float halfWidth = lengthIsX ? fb.extents.z : fb.extents.x;
+            float cockpitLen = Mathf.Max(3f, lengthIsX ? cb.size.x : cb.size.z);
+
+            // PDF: "Helicopter Collider" - gövdeye Box Collider (içinden geçilmesin)
+            GameObject col = new GameObject("Helicopter Collider");
+            col.transform.SetParent(body.transform, false);
+            BoxCollider bc = col.AddComponent<BoxCollider>();
+            bc.center = fb.center - heli.transform.position;
+            bc.size = fb.size * 0.95f;
+
+            // PDF: DoorsRight / DoorsLeft - kapılarda "Is Trigger" collider + HelicopterDoors
+            for (int side = 0; side < 2; side++)
+            {
+                float sgn = side == 0 ? 1f : -1f;
+                GameObject door = new GameObject(side == 0 ? "DoorsRight" : "DoorsLeft");
+                door.transform.SetParent(body.transform, false);
+                BoxCollider dc = door.AddComponent<BoxCollider>();
+                dc.isTrigger = true;
+                Vector3 c = cb.center - heli.transform.position + widthAxis * sgn * (halfWidth + 0.75f);
+                c.y = (fb.min.y - heli.transform.position.y) + 1.25f;
+                dc.center = c;
+                Vector3 size = new Vector3(1.5f, 2.5f, 1.5f);
+                if (lengthIsX) size.x = cockpitLen; else size.z = cockpitLen;
+                dc.size = size;
+                door.AddComponent<HelicopterDoors>();
+            }
+
+            // Mermiler ve zombi spawn ışını helikoptere takılmasın
+            foreach (Transform t in heli.GetComponentsInChildren<Transform>(true))
+            {
+                t.gameObject.layer = 2; // Ignore Raycast
+            }
+
+            // --- 8) PDF: "Landing" animasyonu (5 saniyede yere iniş) ---
+            if (!AssetDatabase.IsValidFolder(HeliAnimDir))
+            {
+                AssetDatabase.CreateFolder("Assets/TheGame/Models", "Helicopter");
+            }
+            string clipPath = HeliAnimDir + "/Landing.anim";
+            if (AssetDatabase.LoadAssetAtPath<AnimationClip>(clipPath) != null) AssetDatabase.DeleteAsset(clipPath);
+            AnimationClip landing = new AnimationClip();
+            landing.name = "Landing";
+            landing.legacy = true; // PDF çevirmen notu: Animation component'i Legacy klip ister
+            landing.SetCurve("Body", typeof(Transform), "localPosition.x", AnimationCurve.Constant(0f, 5f, 0f));
+            landing.SetCurve("Body", typeof(Transform), "localPosition.y", AnimationCurve.EaseInOut(0f, 40f, 5f, 0f));
+            landing.SetCurve("Body", typeof(Transform), "localPosition.z", AnimationCurve.Constant(0f, 5f, 0f));
+            AssetDatabase.CreateAsset(landing, clipPath);
+
+            Animation anim = heli.AddComponent<Animation>();
+            anim.AddClip(landing, "Landing");
+            anim.clip = landing;
+            anim.playAutomatically = false;
+
+            // --- 9) Helicopter scripti ---
+            Helicopter h = heli.AddComponent<Helicopter>();
+            SerializedObject hso = new SerializedObject(h);
+            hso.FindProperty("_secondsToLand").floatValue = 180f;
+            Transform rotor = FindChildByName(model.transform, "Rotor");
+            hso.FindProperty("_rotor").objectReferenceValue = rotor;
+            hso.ApplyModifiedPropertiesWithoutUndo();
+
+            // Kapı tarafı oyuncuya baksın
+            heli.transform.rotation = Quaternion.LookRotation(lengthIsX ? fwd : Vector3.Cross(Vector3.up, fwd));
+
+            EditorSceneManager.MarkSceneDirty(player.scene);
+            EditorSceneManager.SaveScene(player.scene);
+            AssetDatabase.SaveAssets();
+
+            Selection.activeGameObject = heli;
+            Debug.Log("<b>[Hafta 13] TAMAM.</b> Helikopter oyuncunun 30 m önüne kondu. Test için Hierarchy'de Helicopter'ı seç, " +
+                      "Inspector'da 'Seconds To Land'i 10 yap. Play: geri sayım -> iniş -> kapının yanına git -> KURTULDUN.");
+        }
+        catch (Exception e)
+        {
+            Debug.LogError("[Hafta 13] Hata: " + e);
+        }
+    }
+
+    static Vector3 GroundPoint(Vector3 around)
+    {
+        Physics.SyncTransforms();
+        RaycastHit hit;
+        if (Physics.Raycast(around + Vector3.up * 300f, Vector3.down, out hit, 1000f, 1 << 0, QueryTriggerInteraction.Ignore))
+        {
+            return hit.point;
+        }
+        Terrain t = Terrain.activeTerrain;
+        if (t != null)
+        {
+            around.y = t.SampleHeight(around) + t.transform.position.y;
+        }
+        return around;
+    }
+
+    static Bounds WorldBounds(GameObject go)
+    {
+        Renderer[] rs = go.GetComponentsInChildren<Renderer>();
+        if (rs.Length == 0) return new Bounds(go.transform.position, Vector3.one);
+        Bounds b = rs[0].bounds;
+        for (int i = 1; i < rs.Length; i++) b.Encapsulate(rs[i].bounds);
+        return b;
+    }
+
+    static Bounds RendererBoundsByName(GameObject go, string name, Bounds fallback)
+    {
+        foreach (Renderer r in go.GetComponentsInChildren<Renderer>())
+        {
+            if (r.name == name) return r.bounds;
+        }
+        return fallback;
+    }
+
+    static Transform FindChildByName(Transform root, string name)
+    {
+        foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
+        {
+            if (t.name == name) return t;
+        }
+        return null;
+    }
+
+    // Eski "Standard" malzemeyi URP Lit'e çevirir (dokuları ve ayarları korur)
+    static bool ConvertToUrpLit(Material m)
+    {
+        Shader lit = Shader.Find("Universal Render Pipeline/Lit");
+        if (lit == null || m.shader == lit) return false;
+
+        Texture main = GetTex(m, "_MainTex");
+        Color color = m.HasProperty("_Color") ? m.GetColor("_Color") : Color.white;
+        Texture metal = GetTex(m, "_MetallicGlossMap");
+        float metallic = GetFloat(m, "_Metallic", 0f);
+        float gloss = GetFloat(m, "_Glossiness", 0.5f);
+        float glossScale = GetFloat(m, "_GlossMapScale", 1f);
+        Texture bump = GetTex(m, "_BumpMap");
+        float bumpScale = GetFloat(m, "_BumpScale", 1f);
+        Texture occ = GetTex(m, "_OcclusionMap");
+        float occStrength = GetFloat(m, "_OcclusionStrength", 1f);
+        Texture emi = GetTex(m, "_EmissionMap");
+        Color emiColor = m.HasProperty("_EmissionColor") ? m.GetColor("_EmissionColor") : Color.black;
+        bool emissionOn = m.IsKeywordEnabled("_EMISSION");
+        float mode = GetFloat(m, "_Mode", 0f); // 0 opaque, 1 cutout, 2 fade, 3 transparent
+        float cutoff = GetFloat(m, "_Cutoff", 0.5f);
+
+        m.shader = lit;
+        m.SetFloat("_WorkflowMode", 1f);
+        m.SetTexture("_BaseMap", main);
+        m.SetColor("_BaseColor", color);
+        m.SetTexture("_MetallicGlossMap", metal);
+        m.SetFloat("_Metallic", metallic);
+        m.SetFloat("_Smoothness", metal != null ? glossScale : gloss);
+        m.SetTexture("_BumpMap", bump);
+        m.SetFloat("_BumpScale", bumpScale);
+        m.SetTexture("_OcclusionMap", occ);
+        m.SetFloat("_OcclusionStrength", occStrength);
+        m.SetTexture("_EmissionMap", emi);
+        m.SetColor("_EmissionColor", emissionOn ? emiColor : Color.black);
+
+        if (mode >= 2f)
+        {
+            m.SetFloat("_Surface", 1f);
+            m.SetFloat("_Blend", 0f);
+            m.SetFloat("_AlphaClip", 0f);
+        }
+        else
+        {
+            m.SetFloat("_Surface", 0f);
+            m.SetFloat("_AlphaClip", mode >= 1f ? 1f : 0f);
+            m.SetFloat("_Cutoff", cutoff);
+        }
+
+        SetKeyword(m, "_METALLICSPECGLOSSMAP", metal != null);
+        SetKeyword(m, "_NORMALMAP", bump != null);
+        SetKeyword(m, "_OCCLUSIONMAP", occ != null);
+        SetKeyword(m, "_EMISSION", emissionOn);
+
+        if (!TryUrpSetKeywords(m))
+        {
+            // URP'nin kendi ayarlayıcısı bulunamazsa saydamlığı elle kur
+            if (mode >= 2f)
+            {
+                m.SetOverrideTag("RenderType", "Transparent");
+                m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                m.SetFloat("_ZWrite", 0f);
+                m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+                m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                m.SetShaderPassEnabled("ShadowCaster", false);
+            }
+            else
+            {
+                m.SetOverrideTag("RenderType", "Opaque");
+                m.renderQueue = -1;
+                m.DisableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                SetKeyword(m, "_ALPHATEST_ON", mode >= 1f);
+            }
+        }
+
+        EditorUtility.SetDirty(m);
+        return true;
+    }
+
+    static bool TryUrpSetKeywords(Material m)
+    {
+        try
+        {
+            Type gui = AppDomain.CurrentDomain.GetAssemblies()
+                .Select(a => a.GetType("UnityEditor.BaseShaderGUI"))
+                .FirstOrDefault(t => t != null);
+            if (gui == null) return false;
+            foreach (MethodInfo mi in gui.GetMethods(BindingFlags.Public | BindingFlags.Static))
+            {
+                if (mi.Name != "SetMaterialKeywords") continue;
+                ParameterInfo[] ps = mi.GetParameters();
+                if (ps.Length == 0 || ps[0].ParameterType != typeof(Material)) continue;
+                object[] args = new object[ps.Length];
+                args[0] = m;
+                mi.Invoke(null, args);
+                return true;
+            }
+        }
+        catch (Exception)
+        {
+        }
+        return false;
+    }
+
+    static Texture GetTex(Material m, string p) { return m.HasProperty(p) ? m.GetTexture(p) : null; }
+    static float GetFloat(Material m, string p, float d) { return m.HasProperty(p) ? m.GetFloat(p) : d; }
+    static void SetKeyword(Material m, string k, bool on) { if (on) m.EnableKeyword(k); else m.DisableKeyword(k); }
 
     // =====================================================================
     // EKSTRA: Askerin (Swat) kıyafet texture'ları

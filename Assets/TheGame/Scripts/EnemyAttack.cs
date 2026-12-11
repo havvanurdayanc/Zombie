@@ -19,6 +19,9 @@ public class EnemyAttack : MonoBehaviour
 
     void OnTriggerStay(Collider other)
     {
+        // Ekstra: oyunu kazandıktan sonra zombiler artık hasar vermesin
+        if (GameManager.HasPlayerWon) return;
+
         // Saniyede 60 kez hasar vermesin diye Time.time ile bekletiyoruz
         if (other.tag == "Player" && Time.time >= _nextTimeAttackIsAllowed)
         {
