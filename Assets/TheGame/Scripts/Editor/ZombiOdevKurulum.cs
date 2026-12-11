@@ -496,6 +496,59 @@ public static class ZombiOdevKurulum
     }
 
     // =====================================================================
+    // HAFTA 12: Düşmanların Spawn Olması
+    // =====================================================================
+    [MenuItem("Zombi Odev/5 - Hafta 12 Spawn Kur")]
+    public static void Hafta12()
+    {
+        try
+        {
+            GameObject enemyPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(EnemyPrefabPath);
+            if (enemyPrefab == null)
+            {
+                Debug.LogError("[Hafta 12] Enemy prefab'ı bulunamadı: " + EnemyPrefabPath);
+                return;
+            }
+
+            GameObject player = GameObject.FindGameObjectWithTag("Player");
+            if (player == null)
+            {
+                Debug.LogError("[Hafta 12] Sahnede 'Player' tag'li obje yok. SampleScene açık mı?");
+                return;
+            }
+
+            // PDF: sahnede "EnemySpawnManager" adında boş bir obje
+            GameObject mgrObj = GameObject.Find("EnemySpawnManager");
+            if (mgrObj == null)
+            {
+                mgrObj = new GameObject("EnemySpawnManager");
+                SceneManager.MoveGameObjectToScene(mgrObj, player.scene);
+            }
+            EnemySpawnManager mgr = mgrObj.GetComponent<EnemySpawnManager>();
+            if (mgr == null) mgr = mgrObj.AddComponent<EnemySpawnManager>();
+
+            SerializedObject so = new SerializedObject(mgr);
+            // PDF: Enemy To Spawn = Project panelindeki Enemy prefab'ı
+            so.FindProperty("_enemyToSpawn").objectReferenceValue = enemyPrefab;
+            // PDF: Spawn Layer = sadece "Default" (zemin). Character/Ragdoll layer'ındaki zombilere çarpmasın.
+            so.FindProperty("_spawnLayer").intValue = 1 << 0;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            Debug.Log("[Hafta 12] Sahneye EnemySpawnManager eklendi: Enemy To Spawn = Enemy, Spawn Layer = Default, " +
+                      "Spawn Delay = 1 sn, Enemy Limit = 30.");
+
+            EditorSceneManager.MarkSceneDirty(player.scene);
+            EditorSceneManager.SaveScene(player.scene);
+
+            Debug.Log("<b>[Hafta 12] TAMAM.</b> Play'e bas: ekranın sağından/solundan her saniye bir zombi gelmeli. " +
+                      "En iyi sonuç için Game penceresinde 'Maximize on Play' seçili olsun.");
+        }
+        catch (Exception e)
+        {
+            Debug.LogError("[Hafta 12] Hata: " + e);
+        }
+    }
+
+    // =====================================================================
     // EKSTRA: Askerin (Swat) kıyafet texture'ları
     // PDF: "Player isimli kaplamayı (texture) materyale sürükleyin" adımı.
     // Mixamo modelinde resimler FBX'in içine gömülü; onları dışarı çıkarıp

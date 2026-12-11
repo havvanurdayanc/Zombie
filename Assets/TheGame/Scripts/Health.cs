@@ -6,6 +6,9 @@ using UnityEngine;
 //  - IsDead property'si (CombatGui, Game Over ekranı için kullanıyor)
 //  - Can 0'ın altına düşmez
 //  - Ölünce RifleWeapon (ateş edemezsin) ve EnemyAttack (ölü zombi vuramaz) silinir
+// Bölüm 12'de eklenenler:
+//  - Zombi ölünce EnemySpawnManager.OnEnemyDeath() (yaşayan zombi sayısı 1 azalır)
+//  - Ölü zombi kameranın görüş alanından çıkınca silinir (cesetler birikmesin)
 public class Health : MonoBehaviour
 {
     [SerializeField]
@@ -20,9 +23,37 @@ public class Health : MonoBehaviour
 
     public bool IsDead { get { return _currentHealth <= 0; } }
 
+    // Bölüm 12: zombiyi ekrana çizen component (isVisible için)
+    Renderer _renderer;
+
+    // Ekstra: ceset görünür kalsa bile en geç bu kadar saniye sonra silinsin.
+    // (PDF'teki çevirmen notu: Scene penceresi cesedi görüyorsa isVisible hep true kalıyor)
+    [SerializeField]
+    float _corpseMaxLifetime = 20.0f;
+
+    float _deathTime = 0.0f;
+
     void Start()
     {
+        _renderer = GetComponentInChildren<Renderer>();
         _currentHealth = _maximumHealth;
+    }
+
+    void Update()
+    {
+        // Oyuncunun cesedi silinmez, sadece zombilerinki
+        if (!IsDead || tag == "Player")
+        {
+            return;
+        }
+
+        // Bölüm 12: ölü zombi hiçbir kameranın görüş alanında değilse sil
+        bool notVisible = _renderer == null || !_renderer.isVisible;
+        bool tooOld = Time.time - _deathTime > _corpseMaxLifetime;
+        if (notVisible || tooOld)
+        {
+            Destroy(gameObject);
+        }
     }
 
     public void Damage(int damageValue)
@@ -66,7 +97,14 @@ public class Health : MonoBehaviour
         DestroyIfExists<RifleWeapon>();
         DestroyIfExists<LookX>(); // ölünce fareyle ceset döndürülmesin
 
+        _deathTime = Time.time;
+
         // 3) Zombi scriptleri: ölü zombi yürüyemez, saldıramaz (Bölüm 11: EnemyAttack)
+        if (tag != "Player")
+        {
+            // Bölüm 12: yaşayan zombi sayısını 1 azalt, yenisi spawn olabilsin
+            EnemySpawnManager.OnEnemyDeath();
+        }
         DestroyIfExists<EnemyMovement>();
         DestroyIfExists<EnemyAnimation>();
         EnemyAttack attack = GetComponentInChildren<EnemyAttack>(); // child objede duruyor
